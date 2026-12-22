@@ -1,4 +1,5 @@
 'use client'
+import {CleanupDate} from './cleanup-date'
 import {takeFile} from './transfers'
 import React,{createContext,useContext,useEffect,useRef,useState,type ReactNode} from 'react'
 import {Check,ChevronDown,CalendarDays,Flag,X,FileText,Download,Trash2,UploadCloud,UserRound,Paperclip,FolderOpen,AtSign,Circle,ChevronRight} from 'lucide-react'
@@ -76,7 +77,7 @@ export function TaskRow({task:t,project=true}:{task:Item,project?:boolean}){
  const done=t.status==='done'
  return <div className={'taskrow'+(done?' finished':'')}>
   <button className="tick" disabled={busy} aria-label={(done?'Rouvrir ':'Terminer ')+t.title} onClick={()=>change({...t,status:done?'planned':'done'},done?'Tâche rouverte':'Tâche terminée')}>{done&&<Check size={14} strokeWidth={3}/>}</button>
-  <div className="tasktitle"><button onClick={()=>open(t)}>{t.title}</button>{project&&<ProjectLink p={projects.find(p=>p.id===t.project)}/>}</div>
+  <div className="tasktitle"><button onClick={()=>open(t)}>{t.title}</button>{project&&<ProjectLink p={projects.find(p=>p.id===t.project)}/>}{done&&<CleanupDate stamp={t.deleteAt}/>}</div>
   <span className="ts"><StatusControl item={t}/></span><PriorityTag value={t.priority}/><Due item={t}/><Team ids={t.people} size={27}/>
  </div>
 }

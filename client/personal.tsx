@@ -4,6 +4,10 @@ import {Check,Link2,Link2Off,LockKeyhole,Plus,Users,NotebookPen,CalendarDays,Che
 import {type Personal,type Item,type Priority,priorityName,priorities,niceDate,clean} from './model'
 import {Dialog,DHeader,useHub,Avatar,SelectBox,Due,StatusControl,PriorityTag,Blank,ProjectLink} from './ui'
 
+import {CleanupDate} from './cleanup-date'
+import {FilterButton,LocalChips} from './task-filters'
+import {matcher,privateTask,empty,type Filter} from './filters'
+
 export function blankPrivate(kind:Personal['kind'],task?:string,due=''):Personal{
  return {kind,id:'',version:0,title:'',body:'',priority:'normal',done:false,due,links:task?[task]:[],updated:0,created:0}
 }
@@ -48,6 +52,7 @@ export function PrivateEditor({initial,close}:{initial:Personal,close:()=>void})
     <label className="field">Priorité<SelectBox label="Priorité privée" value={n.priority} onChange={priority=>patch({priority:priority as Priority})} options={priorities.map(k=>[k,priorityName[k]])}/></label>
    </div>
    {task&&<label className="pcheck row"><input type="checkbox" checked={n.done} onChange={e=>patch({done:e.target.checked})}/>Tâche privée terminée</label>}
+   {task&&n.done&&<CleanupDate stamp={n.deleteAt} detail/>}
    <div className="privatelinks">
     <h3 className="row"><Link2 size={17}/>Tâches partagées liées</h3>
     {attached.map(t=><div key={t.id} className="pattach row"><span className="grow"><b>{t.title}</b><small>{project(t)}</small></span><button type="button" className="icon redhover" aria-label={'Délier '+t.title} title="Délier" onClick={()=>patch({links:n.links.filter(k=>k!==t.id)})}><Link2Off size={17}/></button></div>)}
@@ -92,6 +97,7 @@ function PrivateCard({n,except}:{n:Personal,except?:string}){
    <span className="pprivate row"><LockKeyhole size={13}/>Privée</span>
   </div>
   {n.body&&<button className="pbody" onClick={()=>personal(n)}>{n.body}</button>}
+  {task&&n.done&&<CleanupDate stamp={n.deleteAt}/>}
   <PrivateLinks n={n} except={except}/>
   {(task||n.due||n.priority!=='normal')&&<div className="pmeta row">{(task||n.priority!=='normal')&&<PriorityTag value={n.priority}/>}
    {n.due&&<span className={'due'+(n.due<day&&!n.done&&task?' late':'')}><CalendarDays size={15}/>{niceDate(n.due,n.due.slice(0,4)!==day.slice(0,4))}</span>}</div>}
@@ -138,6 +144,7 @@ function SharedRow({task:t}:{task:Item}){
    <ProjectLink p={projects.find(p=>p.id===t.project)}/>
    <button className="textlink" onClick={()=>open(t,'private')}><LockKeyhole size={13}/>{count?count+(count>1?' éléments privés':' élément privé'):'Lier à mon espace'}</button>
   </div>
+  {done&&<CleanupDate stamp={t.deleteAt}/>}
   <div className="pmeta row"><StatusControl item={t}/><PriorityTag value={t.priority}/><Due item={t}/></div>
  </div>
 }
@@ -201,6 +208,12 @@ export function MySpace({calendar:Calendar}:{calendar:ComponentType<{items:Item[
  const {data,user,tasks,projects,personal,day,add}=useHub()
  const [tab,view]=useState('list'),[text,search]=useState(''),[period,filter]=useState('open')
  const [source,choose]=useState('all'),[backup,showBackup]=useState(false)
+ const [filters,setFilters]=useState(empty)
+ const accept=matcher(filters,day,new Map(projects.map(p=>[p.id,p])))
+ function apply(next:Filter){
+  if(next.status!==filters.status||next.deadline!==filters.deadline)filter('all')
+  setFilters(next)
+ }
  const q=clean(text)
  const links=new Set(data.personal.flatMap(n=>n.links))
  const projectName=(t:Item)=>projects.find(p=>p.id===t.project)?.title||''
@@ -208,21 +221,21 @@ export function MySpace({calendar:Calendar}:{calendar:ComponentType<{items:Item[
  const shared=allTasks.filter(t=>clean([t.title,t.notes,projectName(t)].join(' ')).includes(q))
  const privateList=data.personal.filter(n=>clean([n.title,n.body,...n.links.map(k=>tasks.find(t=>t.id===k)?.title||'')].join(' ')).includes(q))
  const notes=privateList.filter(n=>n.kind==='note')
- const list=[...shared.map(t=>({entry:t,done:t.status==='done',shared:true})),...privateList.filter(n=>n.kind==='todo').map(n=>({entry:n,done:n.done,shared:false}))]
+ const list=[...shared.filter(accept).map(t=>({entry:t,done:t.status==='done',shared:true})),...privateList.filter(n=>n.kind==='todo'&&accept(privateTask(n,user.id))).map(n=>({entry:n,done:n.done,shared:false}))]
   .filter(row=>source==='all'||(source==='team')===row.shared)
   .sort(({entry:a},{entry:b})=>(a.due||'z').localeCompare(b.due||'z')||priorities.indexOf(a.priority)-priorities.indexOf(b.priority)||b.updated-a.updated)
- const categories=[{key:'open',label:'À faire',items:list.filter(r=>!r.done)},
+ const categories=[{key:'all',label:'Toutes',items:list},{key:'open',label:'Ouvertes',items:list.filter(r=>!r.done)},
   {key:'today',label:'Aujourd’hui',items:list.filter(r=>!r.done&&r.entry.due===day)},
   {key:'late',label:'En retard',items:list.filter(r=>!r.done&&r.entry.due&&r.entry.due<day)},
   {key:'done',label:'Terminées',items:list.filter(r=>r.done)}]
  const displayed=categories.find(k=>k.key===period)!.items
  const newPrivate=(kind:Personal['kind'])=>{
   search('');view('list')
-  if(kind==='todo'){choose('all');filter('open')}
+  if(kind==='todo'){choose('all');filter('open');setFilters(empty)}
   personal(blankPrivate(kind))
  }
  function assign(){
-  search('');view('list');choose('all');filter('open')
+  search('');view('list');choose('all');filter('open');setFilters(empty)
   add('task',{people:[user.id]})
  }
  return <div className="personalpage">
@@ -245,11 +258,12 @@ export function MySpace({calendar:Calendar}:{calendar:ComponentType<{items:Item[
    <Calendar items={shared} privateEntries={privateList}/>
   </>:<div className="personalgrid">
    <section>
-    <div className="row between psection"><h2>Mes tâches</h2><SelectBox label="Visibilité des tâches" value={source} onChange={choose} options={ [['all','Toutes mes tâches'],['team','Partagées'],['private','Privées']]}/></div>
+    <div className="row between psection z-tools"><h2>Mes tâches</h2><div className="z-tools"><FilterButton filter={filters} onFilter={apply} scope="personal" total={displayed.length}/><SelectBox label="Visibilité des tâches" value={source} onChange={choose} options={ [['all','Toutes mes tâches'],['team','Partagées'],['private','Privées']]}/></div></div>
+    <LocalChips filter={filters} onFilter={apply}/>
     <div className="row taskquick">{categories.map(c=><button key={c.key} aria-pressed={period===c.key} className={period===c.key?'chosen':''} onClick={()=>filter(c.key)}>{c.label} <span>{c.items.length}</span></button>)}</div>
     <div className="ptasks">
      {displayed.map(({entry})=>entry.kind==='todo'||entry.kind==='note'?<PrivateCard key={entry.id} n={entry}/>:<SharedRow key={entry.id} task={entry as Item}/>)}
-     {!displayed.length&&<Blank icon={<SquareCheckBig size={23}/>} title={q?'Aucune tâche trouvée':period==='done'?'Aucune tâche terminée':period==='today'?'Aucune échéance aujourd’hui':period==='late'?'Aucun retard':'Aucune tâche en attente'} copy={q?'Modifiez votre recherche.':source==='all'&&period==='open'?'Vos tâches privées et vos missions d’équipe s’afficheront ici.':undefined}/>}
+     {!displayed.length&&<Blank icon={<SquareCheckBig size={23}/>} title={q||period==='all'?'Aucune tâche trouvée':period==='done'?'Aucune tâche terminée':period==='today'?'Aucune échéance aujourd’hui':period==='late'?'Aucun retard':'Aucune tâche en attente'} copy={q?'Modifiez votre recherche.':source==='all'&&period==='open'?'Vos tâches privées et vos missions d’équipe s’afficheront ici.':undefined}/>}
     </div>
     <button className="textlink paddequipe" onClick={assign}><Plus size={16}/>Créer une tâche partagée</button>
    </section>

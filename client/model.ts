@@ -13,12 +13,14 @@ export type Priority = typeof priorities[number]
 export type Kind = 'project'|'task'
 export type Member = {id:string,name:string,email:string|null,linked:boolean,version:number}
 export type Item = {
+ deleteAt?:number|null
  id:string,kind:Kind,title:string,category:string,eventDate:string,project:string|null,people:string[],status:Stage,priority:Priority,start:string,due:string,
  notes:string,cover:number,star:boolean,sample:boolean,version:number,created:number,updated:number
 }
 export type Entry = {id:string,item:string,author:string,body:string,mentions:string[],created:number}
 export type Upload = {id:string,item:string|null,name:string,size:number,author:string,created:number}
 export type Personal = {
+ deleteAt?:number|null
  id:string,kind:'note'|'todo',title:string,body:string,links:string[],due:string,priority:Priority,
  done:boolean,version:number,created:number,updated:number
 }

@@ -1,5 +1,6 @@
+import {deleteAt} from './retention.mjs'
 import {markRemoval} from './parts.mjs'
-import {env} from './storage.mjs'
+import {env,workspace} from './storage.mjs'
 import {z} from 'zod'
 import {examples} from './examples'
 import {type Item,type Member, type Workspace,type Personal, stages,priorities,seats,maxFile,covers,sampleTypes} from '../client/model'
@@ -38,6 +39,9 @@ async function personalScope(id:string){
 const displayName = z.string().trim().min(1).max(50)
 const personId = z.enum(seats)
 const actions=z.discriminatedUnion('action',[
+ z.object({action:z.literal('notion-import'),scope:z.string(),items:z.array(record.extend({
+  id:z.string().regex(/^nt-[0-9a-f]{32}$/),version:z.literal(0)
+ })).min(1).max(75)}),
  z.object({action:z.literal('personal-save'),scope:z.string(),entry:privateItem}),
  z.object({action:z.literal('personal-remove'),scope:z.string(),id:z.string().uuid(),version:z.number().int().positive()}),
  z.object({action:z.literal('personal-restore'),scope:z.string(),entries:z.array(privateItem).min(1).max(40)}),
@@ -68,15 +72,17 @@ async function snapshot(me:string,scope:string,saved?:string){
   sql('SELECT * FROM items ORDER BY created DESC,id'),
   sql('SELECT * FROM uploads ORDER BY created DESC'),
   sql('SELECT * FROM messages ORDER BY created ASC'),
-  sql('SELECT id,kind,title,body,due,priority,done,links,version,created,updated FROM personal WHERE owner=? ORDER BY updated DESC,id',scope)
+  sql('SELECT id,kind,title,body,due,priority,done,links,version,created,updated,completedAt FROM personal WHERE owner=? ORDER BY updated DESC,id',scope)
  ])
  const members:Member[]=(users.results as unknown as Slot[]).map(u=>({id:u.id,name:u.name,version:u.version,linked:!!u.account,
   email:me==='m1'||u.id===me?u.email:null}))
  const visible=new Set((records.results as {kind:string,id:string}[]).filter(r=>r.kind==='task').map(r=>r.id))
- const personal=(privateRows.results as Record<string,unknown>[]).map(r=>({...r,done:!!r.done,
+ const personal=(privateRows.results as Record<string,unknown>[]).map(({completedAt,...r})=>({...r,done:!!r.done,
+  deleteAt:r.kind==='todo'&&r.done?deleteAt(completedAt):null,
   links:(JSON.parse(String(r.links)) as string[]).filter(id=>visible.has(id))})) as Personal[]
  const data:Workspace={me,members,scope,personal,
-  items:(records.results as Record<string,unknown>[]).map(r=>({...r,
+  items:(records.results as Record<string,unknown>[]).map(({completedAt,...r})=>({...r,
+   deleteAt:r.kind==='task'&&r.status==='done'?deleteAt(completedAt):null,
    category:r.category||(r.sample&&/^ex-p[0-5]$/.test(String(r.id))?sampleTypes[Number(String(r.id).slice(-1))]:''),
    eventDate:r.eventDate||(r.sample&&r.kind==='project'?r.due:''),
    star:!!r.star,sample:!!r.sample,people:JSON.parse(String(r.people))})) as Item[],
@@ -104,6 +110,32 @@ async function perform(req:Request,account:Account){
  if('scope' in a&&a.scope!==scope)fail('Le compte connecté a changé. Rechargez la page.',409)
  let saved:string|undefined
  switch(a.action){
+  case 'notion-import': {
+   if(!admin)return fail('Import réservé au responsable.',403)
+   workspace().importing=true
+   const known=new Map((await sql('SELECT id,kind FROM items').all()).results.map(r=>[String(r.id),String(r.kind)] as const))
+   const stamp=Date.now(), added:string[]=[], skipped:string[]=[]
+   const writes=[]
+   // Validate every link before applying the batch. The current snapshot is
+   // isolated and conditionally committed by inWorkspace, including on retries.
+   for(const r of a.items){
+    if(known.has(r.id)){
+     if(known.get(r.id)!==r.kind)return fail('Ce contenu existe déjà sous un autre type. Vérifiez vos tableaux.',409)
+     skipped.push(r.id)
+     continue
+    }
+    if(r.start&&r.due&&r.start>r.due)return fail('Dates incohérentes pour '+r.title+'.')
+    if(r.kind==='project')r.project=null
+    else{r.category='';r.eventDate='';r.star=false}
+    if(r.project&&known.get(r.project)!=='project')return fail('Projet absent pour « '+r.title+' ». Vérifiez les liens.',409)
+    known.set(r.id,r.kind)
+    added.push(r.id)
+    writes.push(insert({...r,sample:false,created:stamp,updated:stamp}))
+    if(r.project)writes.push(sql('UPDATE items SET sample=0 WHERE id=? AND sample=1',r.project))
+   }
+   if(writes.length)await db().batch(writes)
+   return reply({added,skipped})
+  }
   case 'personal-save':
   case 'personal-restore': {
    const rows=a.action==='personal-save'?[a.entry]:a.entries

@@ -1,5 +1,8 @@
 'use client'
 import React,{useState} from 'react'
+import {FilterButton,LocalChips} from './task-filters'
+import {matcher,empty,startingStatus,single} from './filters'
+import {CleanupDate} from './cleanup-date'
 import {AttachedPersonal} from './personal'
 import {LockKeyhole,Pencil,Plus,Trash2,Check,AtSign,Tag,CalendarDays,Flag,Send,Star,X,ArrowLeft,CheckSquare2,MessagesSquare,Paperclip,Users,ChevronRight,FolderKanban} from 'lucide-react'
 import {Dialog,DHeader,useHub,Avatar,Team,Due,PriorityTag,Staged,SelectBox,PersonChoice,TaskRow,Progress,ProjectLink,StatusControl,FileRow,Drop} from './ui'
@@ -95,10 +98,13 @@ export function Thread({item}:{item:Item}){
  </div>
 }
 export function Detail({item:i,initialTab,close,back}:{item:Item,initialTab?:string,close:()=>void,back?:(()=>void)}){
- const {data,projects,change,edit,add,tasks,upload,send,confirm,notice}=useHub()
+ const {day,data,projects,change,edit,add,tasks,upload,send,confirm,notice}=useHub()
  const p=i.kind==='project',title=p?'projet':'tâche'
  const [tab,setTab]=useState(initialTab||(p?'tasks':'comments'))
  const kids=tasks.filter(t=>t.project===i.id)
+ const [filter,setFilter]=useState(empty)
+ const visible=kids.filter(matcher(filter,day,new Map()))
+ const who=single(filter.person)
  const files=data.files.filter(f=>f.item===i.id)
  const msgs=data.messages.filter(m=>m.item===i.id)
  const linked=data.personal.filter(n=>n.links.includes(i.id)).length
@@ -125,6 +131,7 @@ export function Detail({item:i,initialTab,close,back}:{item:Item,initialTab?:str
     <span><Flag/>Suivi</span><div className="row widegap"><StatusControl item={i}/><PriorityTag value={i.priority}/></div>
     <span><CalendarDays/>Dates</span><div className="row dates">{from&&<>{from}<ChevronRight size={14}/></>}<Due item={i} full/></div>
    </div>
+   {!p&&<CleanupDate stamp={i.deleteAt} detail/>}
    {i.notes&&<p className="notes">{i.notes.split(/(https?:\/\/[^\s]+)/g).map((bit,j)=>/^https?:\/\//.test(bit)?<a key={j} target="_blank" rel="noopener noreferrer" href={bit}>{bit}</a>:bit)}</p>}
    <div className="tabs detailtabs">
     {p&&<button className={tab==='tasks'?'selected':''} onClick={()=>setTab('tasks')}><CheckSquare2 size={16}/>Tâches <span>{kids.length}</span></button>}
@@ -133,8 +140,10 @@ export function Detail({item:i,initialTab,close,back}:{item:Item,initialTab?:str
     {!p&&<button className={tab==='private'?'selected':''} onClick={()=>setTab('private')}><LockKeyhole size={16}/>Mon espace <span>{linked}</span></button>}
    </div>
    {!p&&tab==='private'&&<AttachedPersonal item={i}/>}
-   {tab==='tasks'&&<div className="detailtasks"><div className="row between"><Progress item={i}/><button className="btn compact" onClick={()=>add('task',{project:i.id,people:[]})}><Plus size={16}/>Nouvelle tâche</button></div>
-    {kids.map(t=><TaskRow key={t.id} task={t} project={false}/>)}
+   {tab==='tasks'&&<div className="detailtasks"><div className="row between z-tools"><Progress item={i}/><div className="z-tools"><FilterButton filter={filter} onFilter={setFilter} scope="inside" total={visible.length}/><button className="btn compact" onClick={()=>add('task',{project:i.id,people:who&&who!=='none'?[who]:[],status:startingStatus(filter)})}><Plus size={16}/>Nouvelle tâche</button></div></div>
+    <LocalChips filter={filter} onFilter={setFilter}/>
+    {!!kids.length&&!visible.length&&<p className="muted smparagraph">Aucune tâche pour ces filtres.</p>}
+    {visible.map(t=><TaskRow key={t.id} task={t} project={false}/>)}
     {!kids.length&&<p className="muted smparagraph">Aucune tâche dans ce projet.</p>}</div>}
    {tab==='files'&&<div className="detailfiles"><Drop onFiles={a=>upload(a,i.id)}/>{files.map(f=><FileRow key={f.id} file={f}/>)}</div>}
    {tab==='comments'&&<Thread item={i}/>}

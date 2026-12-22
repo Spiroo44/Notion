@@ -1,7 +1,8 @@
+import {pruneCompleted} from './retention.mjs'
 import {createHash} from 'node:crypto'
 import {gzipSync} from 'node:zlib'
 import {setTimeout as pause} from 'node:timers/promises'
-import {inWorkspace,backupData,failure} from './storage.mjs'
+import {inWorkspace,backupData,failure,workspace} from './storage.mjs'
 import {current,ready,auth} from './auth.mjs'
 import {handle} from './api.ts'
 import {begin,receive,finish,download} from './parts.mjs'
@@ -76,12 +77,21 @@ async function route(req,context,open){
   if(path==='/api/session')return Response.json({state:who?'app':ready()?'login':(process.env.SETUP_KEY||'').length>=24?'setup':'missing'})
   if(path==='/api/auth')return auth(request,true,who)
   if(!who)return failure('Connexion nécessaire.',401)
+  // Catch up on a missed run on the next authenticated read of the workspace.
+  if(!writing&&path==='/api/espace'&&!url.searchParams.has('file'))pruneCompleted()
+  if(path==='/api/backup'&&who.seat==='m1')pruneCompleted()
   if(path==='/api/backup')return who.seat==='m1'?backupData():failure('Accès réservé au responsable.',403)
+  const importing=(path==='/api/begin'||path==='/api/finish')&&payload.notion===true
+  if(importing){
+   if(who.seat!=='m1')return failure('Import réservé au responsable.',403)
+   workspace().importing=true
+  }
   if(path==='/api/begin')return begin(payload,who)
   if(part)return receive(body,url.searchParams,who)
   if(path==='/api/finish'){
    const problem=await finish(payload,who)
    if(problem)return problem
+   if(importing)return Response.json({ok:true})
    return bodyResponse(await handle(new Request(url.origin+'/api/espace'),who),req)
   }
   if(!writing&&url.searchParams.has('file'))return download(url.searchParams)
@@ -101,4 +111,14 @@ export async function main(req,context,open){
  response.headers.set('X-Robots-Tag','noindex')
  response.headers.set('Referrer-Policy','no-referrer')
  return response
+}
+
+// This export is only called by the scheduled Netlify function. It has no web route.
+export async function scheduledCleanup(context,open){
+ if(context?.deploy?.context!=='production'||context.deploy.published===false)return
+ const response=await inWorkspace(open(),async()=>{
+  if(ready())pruneCompleted()
+  return new Response(null,{status:204})
+ })
+ if(!response.ok)throw Error('Échec du nettoyage automatique ('+response.status+').')
 }

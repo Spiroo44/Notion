@@ -1,12 +1,14 @@
 'use client'
 import React,{useEffect,useRef,useState, type ReactNode} from 'react'
 import {MySpace,blankPrivate} from './personal'
-import {UsersRound,LockKeyhole,Plus,Ellipsis,Star,Pencil,Copy,Trash2,ArrowDownUp,SlidersHorizontal,Check,Rows3,LayoutGrid,Columns3,ChevronLeft,ChevronRight,FolderKanban,CheckSquare2,FileText,X,ChevronDown,SquareCheckBig} from 'lucide-react'
+import {UsersRound,LockKeyhole,Plus,Ellipsis,Star,Pencil,Copy,Trash2,ArrowDownUp,Check,Rows3,LayoutGrid,Columns3,ChevronLeft,ChevronRight,FolderKanban,CheckSquare2,FileText,X,ChevronDown,SquareCheckBig} from 'lucide-react'
 import {Dialog,DHeader,useHub,Blank,Team,Due,ProjectLink,TaskRow,Progress,StatusControl,PriorityTag,Status,Avatar,FileRow,SelectBox,type Section} from './ui'
 import {type Item,type Personal,type Stage,type Kind,stages,stageName,priorityName,priorities,ymd,asDate,niceDate,shift,clean,isLate} from './model'
 
+import {FilterButton,FilterChips} from './task-filters'
+import {empty,countOptions,toggleOption,matcher,startingStatus,single,type Filter} from './filters'
 import {Stats} from './stats'
-import {allTime,PeriodButton,TypeBox,fits,itemDate,categoryOf,byName,basisNames,periodTitle,type Period} from './period'
+import {allTime,PeriodButton,fits,itemDate,categoryOf,byName,basisNames,periodTitle,type Period} from './period'
 
 function Pop({button,children,cls='',label,active=false}:{button:ReactNode,children:(close:()=>void)=>ReactNode,cls?:string,label:string,active?:boolean}){
  const ref=useRef<HTMLDivElement>(null)
@@ -99,26 +101,11 @@ function Board({items,create,kind}:{items:Item[],create:(s:Stage)=>void,kind:Kin
   </section>
  })}</div>
 }
-type Filter={category:string,person:string,status:string,priority:string,project:string,deadline:string}
-const empty:Filter={category:'',person:'',status:'',priority:'',project:'',deadline:''}
 const sorts=[['created','Plus récents'],['person','Collaborateur'],['type','Type de projet'],['due','Date limite'],['start','Date de début'],['eventDate','Date de prestation'],['priority','Priorité'],['title','Ordre alphabétique'],['updated','Dernières modifications']]
-function Controls({section,filter,onFilter,order,onOrder,period,setPeriod}:{period:Period,setPeriod:(p:Period)=>void,section:Section,filter:Filter,onFilter:(v:Filter)=>void,order:string,onOrder:(s:string)=>void}){
- const {data,projects}=useHub()
- const count=Object.values(filter).filter(Boolean).length
- const task=['tasks','mine'].includes(section)
- const field=(k:keyof Filter,label:string,opts:[string,string][],defaultTitle:string)=><label className="field">{label}<SelectBox label={label} value={filter[k]} options={ [['',defaultTitle],...opts]} onChange={v=>onFilter({...filter,[k]:v})}/></label>
+function Controls({section,filter,onFilter,order,onOrder,period,setPeriod,total}:{total:number,period:Period,setPeriod:(p:Period)=>void,section:Section,filter:Filter,onFilter:(v:Filter)=>void,order:string,onOrder:(s:string)=>void}){
  return <div className="row controls">
   {section!=='calendar'&&<PeriodButton period={period} set={setPeriod}/>}
-  <Pop button={<><SlidersHorizontal size={17}/><span>Filtrer</span>{count>0&&<b>{count}</b>}</>} active={count>0} label="Filtrer" cls="filters">{close=><>
-   <div className="row between"><strong>Filtres</strong><button className="textlink" onClick={()=>onFilter(empty)}>Réinitialiser</button></div>
-   {!['mine','member'].includes(section)&&field('person','Collaborateur',[...data.members.map(u=>[u.id,u.name] as [string,string]),['none','Non attribué']],'Toute l’équipe')}
-   <div className="field">Type de projet<TypeBox projects={projects} value={filter.category} onChange={v=>onFilter({...filter,category:v})}/></div>
-   {task&&field('project','Projet',[['none','Hors projet'],...projects.map(p=>[p.id,p.title] as [string,string])],'Tous les projets et tâches libres')}
-   {field('status','Statut',stages.map(s=>[s,stageName[s]]),'Tous les statuts')}
-   {field('priority','Priorité',priorities.map(s=>[s,priorityName[s]]),'Toutes les priorités')}
-   {field('deadline','Date limite',[['late','En retard'],['today','Aujourd’hui'],['week','Sept prochains jours'],['none','Sans échéance']],'Toutes les dates')}
-   <button className="btn primary" onClick={close}>Voir les résultats</button>
-  </>}</Pop>
+  <FilterButton scope={section==='tasks'||section==='mine'||section==='member'||section==='calendar'?section:'projects'} filter={filter} onFilter={onFilter} total={total}/>
   {section!=='calendar'&&<Pop label="Trier" active={order!=='created'} button={<><ArrowDownUp size={17}/><span>Trier</span></>}>{close=><>{sorts.map(([k,t])=><button key={k} className={order===k?'blue':''} onClick={()=>{onOrder(k);close()}}>{t}{order===k&&<Check className="end"/>}</button>)}</>}</Pop>}
  </div>
 }
@@ -133,21 +120,17 @@ export function Views({section,member}:{section:Section,member:string}){
  const projectMap=new Map(projects.map(p=>[p.id,p]))
  const [filter,setFilter]=useState(empty),[sort,setSort]=useState('created')
  const [caltype,setCaltype]=useState('all')
- const [showDone,setShowDone]=useState(false)
+ const [showDone,setShowDone]=useState<boolean|null>(null)
+ const updateFilter=(f:Filter)=>{setFilter(f);setShowDone(null)}
  const [teamSection,setTeamSection]=useState<Kind>('task')
  const kind:Kind=p?'project':team?teamSection:'task'
+ const accept=matcher(filter,day,projectMap)
  const filtered=(cal?data.items:kind==='project'?projects:tasks).filter(t=>{
-  const {person,project,priority,status,deadline,category}=filter
   if(!fits(t,period,projectMap))return false
-  if(category&&(category==='-'?!!categoryOf(t,projectMap):clean(categoryOf(t,projectMap))!==clean(category)))return false
   if(mine&&!t.people.includes(user.id))return false
   if(team&&!t.people.includes(member))return false
   if(cal&&caltype!=='all'&&caltype!==t.kind)return false
-  if(person&&(person==='none'?t.people.length:!t.people.includes(person)))return false
-  if(project&&(project==='none'?!!t.project:t.project!==project))return false
-  if(priority&&priority!==t.priority||status&&t.status!==status)return false
-  if(deadline==='late'&&!isLate(t,day)||deadline==='today'&&day!==t.due||deadline==='none'&&t.due||deadline==='week'&&(!t.due||t.due<day||t.due>shift(day,6)))return false
-  return true
+  return accept(t)
  }).sort((a,b)=>{
   switch(sort){
    case 'person':return byName(a.people,names).localeCompare(byName(b.people,names),'fr')||(a.due||'z').localeCompare(b.due||'z')
@@ -161,9 +144,11 @@ export function Views({section,member}:{section:Section,member:string}){
   }
  })
  const tasksOpen=filtered.filter(t=>t.status!=='done'),done=filtered.filter(t=>t.status==='done')
- const reset=()=>{setFilter(empty);setPeriod(allTime)}
- const hasFilters=Object.values(filter).some(Boolean)||period.mode!=='all'
- const create=(stage?:Stage)=>add(kind,{category:kind==='project'&&filter.category!=='-'?filter.category:'',people:mine?[user.id]:team?[member]:filter.person&&filter.person!=='none'?[filter.person]:[],project:filter.project&&filter.project!=='none'?filter.project:null,status:stage||(filter.status as Stage)||'planned'})
+ const expanded=showDone??(!tasksOpen.length||filter.status.includes('done'))
+ const reset=()=>{updateFilter(empty);setPeriod(allTime)}
+ const hasFilters=countOptions(filter)>0||period.mode!=='all'
+ const cat=single(filter.category),who=single(filter.person),pr=single(filter.project)
+ const create=(stage?:Stage)=>add(kind,{category:kind==='project'&&cat!=='-'?cat:'',people:mine?[user.id]:team?[member]:who&&who!=='none'?[who]:[],project:kind==='task'&&pr&&pr!=='none'?pr:null,status:stage||startingStatus(filter)})
  if(section==='personal')return <MySpace calendar={Calendar}/>
  if(section==='files')return <Files/>
  if(section==='stats')return <Stats/>
@@ -179,35 +164,34 @@ export function Views({section,member}:{section:Section,member:string}){
  <button className={mode==='board'?'selected':''} onClick={()=>setMode('board')}><Columns3 size={17}/>Tableau</button>
  {section==='tasks'&&<button className={mode==='groups'?'selected':''} onClick={()=>setMode('groups')}><UsersRound size={17}/>Par collaborateur</button>}
  </>}
- </div><Controls period={period} setPeriod={setPeriod} section={section} filter={filter} onFilter={setFilter} order={sort} onOrder={setSort}/></div>
+ </div><Controls period={period} setPeriod={setPeriod} section={section} filter={filter} onFilter={updateFilter} total={filtered.length} order={sort} onOrder={setSort}/></div>
  {hasFilters&&<div className="activefilters row">
   {period.mode!=='all'&&<button className="chip" onClick={()=>setPeriod(allTime)}>{periodTitle(period)} · {basisNames[period.basis]} <X size={14}/></button>}
-  {filter.person&&<button className="chip" onClick={()=>setFilter({...filter,person:''})}>{names.get(filter.person)||'Non attribué'} <X size={14}/></button>}
-  {filter.category&&<button className="chip" onClick={()=>setFilter({...filter,category:''})}>{filter.category==='-'?'Sans type':filter.category} <X size={14}/></button>}
+  <FilterChips filter={filter} onFilter={updateFilter}/>
   <button onClick={reset} className="textlink"><X size={15}/>Effacer les filtres</button></div>}
  {cal?<Calendar items={filtered}/>:<>
  {!p&&!team&&<div className="taskquick row">
-  {[['','Toutes'],['none','Hors projet']].map(([key,title])=><button key={key} className={filter.project===key&&!filter.deadline?'chosen':''} onClick={()=>setFilter({...filter,project:key,deadline:''})}>{title}</button>)}
-  <button className={filter.deadline==='today'?'chosen':''} onClick={()=>setFilter({...filter,deadline:'today',project:''})}>Aujourd’hui</button>
-  <button className={filter.deadline==='late'?'chosen':''} onClick={()=>setFilter({...filter,deadline:'late',project:''})}>En retard</button>
+  <button aria-pressed={!hasFilters} className={!hasFilters?'chosen':''} onClick={reset}>Toutes</button>
+  {([['project','none','Hors projet'],['deadline','today','Aujourd’hui'],['deadline','late','En retard']] as const).map(([field,key,label])=>
+   <button key={key} aria-pressed={filter[field].includes(key)} className={filter[field].includes(key)?'chosen':''} onClick={()=>updateFilter(toggleOption(filter,field,key))}>{label}</button>)}
  </div>}
 
  {mode==='board'?<Board kind={kind} items={filtered} create={create}/>:!filtered.length?<Blank title={hasFilters?'Aucun résultat':kind==='project'?'Aucun projet':'Aucune tâche'} button={hasFilters?'Effacer les filtres':kind==='project'?'Créer un projet':'Ajouter une tâche'} onClick={hasFilters?reset:()=>create()}/>:
  kind==='project'?mode==='gallery'?<div className="gallery">{filtered.map(t=><ProjectCard key={t.id} item={t}/>)}</div>:<ListView items={filtered}/>:
  mode==='groups'?<TaskGroups items={filtered} person={filter.person}/>:<div className="tasklist">
  {tasksOpen.map(t=><TaskRow key={t.id} task={t}/>)}
- {!!done.length&&<><button className="completedtoggle" onClick={()=>setShowDone(!showDone)}>{showDone||!tasksOpen.length?<ChevronDown size={17}/>:<ChevronRight size={17}/>}Terminées ({done.length})</button>{(showDone||!tasksOpen.length)&&done.map(t=><TaskRow key={t.id} task={t}/>)}</>}
+ {!!done.length&&<><button className="completedtoggle" aria-expanded={expanded} onClick={()=>setShowDone(!expanded)}>{expanded?<ChevronDown size={17}/>:<ChevronRight size={17}/>}Terminées ({done.length})</button>{expanded&&done.map(t=><TaskRow key={t.id} task={t}/>)}</>}
  </div>}
  {p&&data.items.some(i=>i.sample)&&<div className="samples">Cet espace contient des exemples. <button className="textlink" onClick={()=>panel('settings')}>Gérer les exemples</button></div>}
  </>}
  </>
 }
-function TaskGroups({items,person}:{items:Item[],person:string}){
+function TaskGroups({items,person}:{items:Item[],person:string[]}){
  const {data,add}=useHub()
  const [fold,setFold]=useState<string[]>([])
  return <div className="taskgroups">
  <p className="muted small">Les tâches partagées figurent sous chaque nom. Le total de la page compte chaque tâche une seule fois.</p>
- {[...data.members,{id:'none',name:'Non attribué'}].filter(m=>!person||m.id===person).map(m=>{
+ {[...data.members,{id:'none',name:'Non attribué'}].filter(m=>!person.length||person.includes(m.id)).map(m=>{
   const list=items.filter(t=>m.id==='none'?!t.people.length:t.people.includes(m.id))
   const count=list.filter(t=>t.status!=='done').length
   const hidden=fold.includes(m.id)

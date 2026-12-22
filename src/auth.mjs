@@ -37,16 +37,23 @@ function currentToken(req,secure){
 export function current(req,secure){
  return one('SELECT m.id AS seat,m.account AS id,m.email FROM sessions s JOIN members m ON m.id=s.member JOIN passwords p ON p.member=m.id WHERE s.token=? AND s.expires>?',currentToken(req,secure),now())
 }
-function enter(id,secure){
+function enter(id,secure,remember=false){
+ const seconds=remember===true?30*24*3600:12*3600
  const raw=token()
  run('DELETE FROM sessions WHERE expires<=?',now())
- run('INSERT INTO sessions(token,member,expires) VALUES(?,?,?)',digest(raw),id,now()+12*hr)
- return reply({ok:true},{'Set-Cookie':sessionCookie(raw,secure,43200)})
+ run('INSERT INTO sessions(token,member,expires) VALUES(?,?,?)',digest(raw),id,now()+seconds*1000)
+ return reply({ok:true},{'Set-Cookie':sessionCookie(raw,secure,seconds)})
 }
 export async function auth(req,secure,who){
  const payload=await req.json().catch(()=>null)
  if(!payload||typeof payload.op!=='string')return error('Requête invalide.')
  const {op,seat}=payload
+ if(op==='check-invite'){
+  // Return no address or profile. Checking an activation link never consumes it.
+  const hash=typeof payload.token==='string'&&/^[A-Za-z0-9_-]{43}$/.test(payload.token)?digest(payload.token):''
+  const found=one('SELECT m.account FROM invitations i JOIN members m ON m.id=i.member AND i.email=m.email WHERE i.token=? AND i.expires>?',hash,now())
+  return reply({state:found?(found.account?'reset':'activate'):(who?'app':'login')})
+ }
  if(op==='logout'){
   run('DELETE FROM sessions WHERE token=?',currentToken(req,secure))
   return reply({ok:true},{'Set-Cookie':sessionCookie('',secure,0)})
@@ -81,7 +88,7 @@ export async function auth(req,secure,who){
   if(typeof check!=='string'||check.length>256)return badLogin()
   const coded=await encode(check,row?.salt||fakeSalt)
   if(!row||!equal(coded,row.digest)||credentials()?.digest!==row.digest)return badLogin()
-  if(op==='login')return enter(row.id,secure)
+  if(op==='login')return enter(row.id,secure,payload.remember)
   if(row.id!==who.seat)return badLogin()
   const salt=randomBytes(16).toString('hex'),hash=await encode(password,salt)
   if(credentials()?.digest!==row.digest||!current(req,secure))return badLogin()
@@ -115,12 +122,12 @@ export async function auth(req,secure,who){
   return transaction(()=>{
    env.DB.batch(seed(randomUUID(),email,name,payload.demo===true))
    run('INSERT INTO passwords VALUES(?,?,?)','m1',salt,hash)
-   return enter('m1',secure)
+   return enter('m1',secure,payload.remember)
   })
  }
  const code=typeof payload.token==='string'?digest(payload.token):''
  const invitation=()=>one('SELECT i.member FROM invitations i JOIN members m ON i.member=m.id WHERE i.token=? AND i.expires>? AND i.email=? AND m.email=i.email',code,now(),email)
- const invalid=()=>error('Vérifiez l’adresse ou demandez un nouveau lien au responsable.',403)
+ const invalid=()=>error('Vérifiez l’adresse invitée et la validité du lien. Si votre compte est déjà activé, utilisez la connexion habituelle.',403)
  if(!invitation())return invalid()
  const salt=randomBytes(16).toString('hex'),hash=await encode(password,salt)
  return transaction(()=>{
@@ -131,6 +138,6 @@ export async function auth(req,secure,who){
   run('INSERT OR REPLACE INTO passwords(member,salt,digest) VALUES(?,?,?)',id,salt,hash)
   run('DELETE FROM invitations WHERE member=?',id)
   run('DELETE FROM sessions WHERE member=?',id)
-  return enter(id,secure)
+  return enter(id,secure,payload.remember)
  })
 }
