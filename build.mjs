@@ -6,5 +6,10 @@ if(!existsSync('sql/0005_completed_tasks.sql')||!existsSync('netlify/functions/z
 if(migrations.length<5||!existsSync('site/index.html'))throw new Error('Archive incomplète. Vérifiez les dossiers sql et site.')
 const common={bundle:true,format:'esm',target:'es2022',legalComments:'eof',charset:'utf8'}
 await build({...common,entryPoints:['src/handler.mjs'],platform:'node',outfile:'backend/handler.mjs',define:{ZEN_MIGRATIONS:JSON.stringify(migrations)}})
-await build({...common,entryPoints:['client/main.tsx'],platform:'browser',external:['/geist.woff2'],jsx:'automatic',minify:true,define:{'process.env.NODE_ENV':'"production"'},outfile:'site/app.js'})
-console.log('Zen Projets • site et fonction prêts.')
+const web=await build({...common,metafile:true,entryPoints:['client/main.tsx'],platform:'browser',external:['/geist.woff2'],jsx:'automatic',minify:true,define:{'process.env.NODE_ENV':'"production"'},outfile:'site/app.js'})
+const {version}=JSON.parse(readFileSync('package.json','utf8'))
+for(const file of ['client/filters.ts','client/task-filters.tsx','client/task-filters.css']){
+ if(!web.metafile.inputs[file])throw Error('Version incomplète. Vérifiez le dossier client et la présence de '+file)
+}
+if(!readFileSync('site/index.html','utf8').includes('/app.js?v='+version+'"'))throw Error('Vérifiez que site/index.html et package.json proviennent de la même version.')
+console.log('Zen Projets '+version+' • filtres multiples • site et fonctions prêts.')

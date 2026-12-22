@@ -59,3 +59,21 @@ dialog.zfilters{width:min(548px,calc(100vw - 24px));overflow:hidden}
  .z-priority .zoptions{grid-template-columns:1fr 1fr}
  .zfooter .textlink svg{display:none}
 }
+.z-statusbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 15px}
+.z-statusbar strong{font-size:.875rem;font-weight:600;color:var(--ink)}
+.z-status-list{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.z-status-list label{cursor:pointer;display:flex;align-items:center;gap:8px;font-size:.885rem;font-weight:490;line-height:1.35;min-height:36px;color:var(--text);border-radius:8px;border:1px solid var(--line);padding:7px 11px;background:white;user-select:none;transition:background .12s,border-color .12s}
+.z-status-list label:hover{background:#f7f9ff;border-color:#bfceef}
+.z-status-list label.on{background:#edf3ff;color:#244fc1;border-color:#abc1ff}
+.z-status-list label:focus-within{outline:2px solid var(--blue);outline-offset:1px}
+.z-status-list input[type=checkbox]{width:15px;height:15px;flex-shrink:0;margin:0;accent-color:var(--blue);cursor:pointer}
+.z-statusbar .textlink{font-size:.84rem;margin-left:auto}
+.zen-version{font-size:.78rem;color:#65728a;text-align:center;padding-top:5px}
+.z-statusbar+.activefilters{margin-top:0;margin-bottom:15px}
+@media(max-width:680px){
+ .z-statusbar{display:grid;grid-template-columns:1fr auto;gap:9px;margin-bottom:12px}
+ .z-status-list{display:grid;grid-column:1/-1;grid-row:2;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ .z-status-list label{min-height:40px;padding:8px;font-size:.86rem}
+ .z-statusbar .textlink{grid-column:2;grid-row:1}
+}
+@media(max-width:360px){.z-status-list label{font-size:.8rem;gap:5px}.z-status-list .zdot{display:none}}

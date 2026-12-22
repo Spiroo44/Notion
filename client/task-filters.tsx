@@ -73,10 +73,23 @@ export function FilterButton({scope,filter,onFilter,total}:{scope:Context,total:
   </Dialog>,document.body)}
  </>
 }
-export function FilterChips({filter,onFilter}:Props){
+export function StatusBar({filter,onFilter,clear}:{clear?:()=>void}&Props){
+ return <div className="z-statusbar" role="group" aria-label="Filtrer par statut">
+  <strong>Statut</strong>
+  <div className="z-status-list">
+   {stages.map(k=><label key={k} className={filter.status.includes(k)?'on':''}>
+    <input type="checkbox" checked={filter.status.includes(k)} onChange={()=>onFilter(toggleOption(filter,'status',k))}/>
+    <i className={'zdot '+k} aria-hidden="true"/>{stageName[k]}
+   </label>)}
+  </div>
+  {clear&&<button type="button" className="textlink" onClick={clear}><X size={14}/>Effacer les filtres</button>}
+ </div>
+}
+
+export function FilterChips({filter,onFilter,hideStatus=false}:Props&{hideStatus?:boolean}){
  const {data,projects}=useHub()
  return <>{filterKeys.map(k=>{
-  if(!filter[k].length)return null
+  if(!filter[k].length||(hideStatus&&k==='status'))return null
   const names=new Map(options(k,projects,data.members))
   return filter[k].map(v=>{
    const name=names.get(v)||'Option indisponible'

@@ -5,7 +5,7 @@ import {UsersRound,LockKeyhole,Plus,Ellipsis,Star,Pencil,Copy,Trash2,ArrowDownUp
 import {Dialog,DHeader,useHub,Blank,Team,Due,ProjectLink,TaskRow,Progress,StatusControl,PriorityTag,Status,Avatar,FileRow,SelectBox,type Section} from './ui'
 import {type Item,type Personal,type Stage,type Kind,stages,stageName,priorityName,priorities,ymd,asDate,niceDate,shift,clean,isLate} from './model'
 
-import {FilterButton,FilterChips} from './task-filters'
+import {FilterButton,FilterChips,StatusBar} from './task-filters'
 import {empty,countOptions,toggleOption,matcher,startingStatus,single,type Filter} from './filters'
 import {Stats} from './stats'
 import {allTime,PeriodButton,fits,itemDate,categoryOf,byName,basisNames,periodTitle,type Period} from './period'
@@ -147,6 +147,8 @@ export function Views({section,member}:{section:Section,member:string}){
  const expanded=showDone??(!tasksOpen.length||filter.status.includes('done'))
  const reset=()=>{updateFilter(empty);setPeriod(allTime)}
  const hasFilters=countOptions(filter)>0||period.mode!=='all'
+ const directStatuses=kind==='task'&&!cal
+ const showChips=hasFilters&&(!directStatuses||period.mode!=='all'||countOptions(filter)>filter.status.length)
  const cat=single(filter.category),who=single(filter.person),pr=single(filter.project)
  const create=(stage?:Stage)=>add(kind,{category:kind==='project'&&cat!=='-'?cat:'',people:mine?[user.id]:team?[member]:who&&who!=='none'?[who]:[],project:kind==='task'&&pr&&pr!=='none'?pr:null,status:stage||startingStatus(filter)})
  if(section==='personal')return <MySpace calendar={Calendar}/>
@@ -165,9 +167,10 @@ export function Views({section,member}:{section:Section,member:string}){
  {section==='tasks'&&<button className={mode==='groups'?'selected':''} onClick={()=>setMode('groups')}><UsersRound size={17}/>Par collaborateur</button>}
  </>}
  </div><Controls period={period} setPeriod={setPeriod} section={section} filter={filter} onFilter={updateFilter} total={filtered.length} order={sort} onOrder={setSort}/></div>
- {hasFilters&&<div className="activefilters row">
+ {directStatuses&&<StatusBar filter={filter} onFilter={updateFilter} clear={hasFilters&&!showChips?reset:undefined}/>}
+ {showChips&&<div className="activefilters row">
   {period.mode!=='all'&&<button className="chip" onClick={()=>setPeriod(allTime)}>{periodTitle(period)} · {basisNames[period.basis]} <X size={14}/></button>}
-  <FilterChips filter={filter} onFilter={updateFilter}/>
+  <FilterChips filter={filter} onFilter={updateFilter} hideStatus={directStatuses}/>
   <button onClick={reset} className="textlink"><X size={15}/>Effacer les filtres</button></div>}
  {cal?<Calendar items={filtered}/>:<>
  {!p&&!team&&<div className="taskquick row">
@@ -176,7 +179,7 @@ export function Views({section,member}:{section:Section,member:string}){
    <button key={key} aria-pressed={filter[field].includes(key)} className={filter[field].includes(key)?'chosen':''} onClick={()=>updateFilter(toggleOption(filter,field,key))}>{label}</button>)}
  </div>}
 
- {mode==='board'?<Board kind={kind} items={filtered} create={create}/>:!filtered.length?<Blank title={hasFilters?'Aucun résultat':kind==='project'?'Aucun projet':'Aucune tâche'} button={hasFilters?'Effacer les filtres':kind==='project'?'Créer un projet':'Ajouter une tâche'} onClick={hasFilters?reset:()=>create()}/>:
+ {mode==='board'?<Board kind={kind} items={filtered} create={create}/>:!filtered.length?<Blank title={hasFilters?'Aucun résultat':kind==='project'?'Aucun projet':'Aucune tâche'} button={hasFilters?'Tout afficher':kind==='project'?'Créer un projet':'Ajouter une tâche'} onClick={hasFilters?reset:()=>create()}/>:
  kind==='project'?mode==='gallery'?<div className="gallery">{filtered.map(t=><ProjectCard key={t.id} item={t}/>)}</div>:<ListView items={filtered}/>:
  mode==='groups'?<TaskGroups items={filtered} person={filter.person}/>:<div className="tasklist">
  {tasksOpen.map(t=><TaskRow key={t.id} task={t}/>)}

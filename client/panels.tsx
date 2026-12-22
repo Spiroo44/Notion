@@ -1,5 +1,6 @@
 'use client'
 import {AccountLinks,AccountControls} from './access'
+import {version} from '../package.json'
 import React,{useState} from 'react'
 import {ChevronRight,UsersRound,Bell,Search,CheckCheck,Trash2} from 'lucide-react'
 import {clean,type Member,shift} from './model'
@@ -37,6 +38,7 @@ function People({settings,close}:{settings:boolean,close:()=>void}){
     {!!n&&owner&&<button className="btn dangertext" onClick={()=>confirm('Retirer les exemples ?','Seuls les projets et tâches d’exemple non modifiés seront supprimés. Les profils et vos fichiers seront conservés.',async()=>{if(await send({action:'clear-examples'})){close();notice('Exemples retirés')}},'Retirer les exemples')}><Trash2 size={16}/>Retirer les exemples</button>}
    </div>
    <AccountControls/>
+   <div className="zen-version">Zen Projets · Version {version}</div>
   </div>:<div className="formbody">
    <p className="muted">Les quatre profils sont partagés par toute l’équipe. Chaque personne invitée retrouve ses tâches en se connectant à son compte.</p>
    <div>{data.members.map(u=><div key={u.id} className="accessrow"><div className="row memberrow"><Avatar id={u.id} size={38}/><button className="grow namebutton" onClick={()=>go('member',u.id)}><b>{u.name}{u.id===user.id?' (vous)':''}</b><div className="small muted">{u.linked?'Compte associé':u.email?'Adresse réservée':'Profil disponible'}</div></button>
@@ -99,7 +101,7 @@ export function Panels({which,mark,read}:{which:Panel,mark:()=>void,read:boolean
     <h3>Constituer l’équipe</h3><p>Dans Équipe, renommez les quatre profils de départ et réservez-les avec les adresses de connexion. Le responsable crée les liens d’activation et les transmet en privé.</p>
     <h3>Utiliser mon espace</h3><p>Vos tâches d’équipe et vos éléments privés se retrouvent dans Mon espace. Créez une note ou une tâche privée, puis cliquez sur « Lier une tâche ». Le lien apparaît aussi dans l’onglet Mon espace de la tâche partagée, uniquement pour votre compte. Le calendrier de Mon espace réunit les échéances. L’icône d’archive permet de sauvegarder vos éléments personnels.</p>
     <h3>Organiser le travail</h3><p>Créez un projet ou ouvrez une fiche pour ajouter des tâches. Le menu Toutes les tâches permet aussi de créer une tâche hors projet. Cochez les tâches réalisées pour actualiser la progression.</p>
-    <h3>Combiner les filtres</h3><p>Dans Filtrer, cochez par exemple « À faire » et « En cours », puis une ou plusieurs priorités. Chaque fiche doit correspondre à un choix dans chacune des rubriques utilisées. Retirez un choix avec sa croix ou effacez tous les filtres.</p>
+    <h3>Combiner les filtres</h3><p>Dans Mes tâches ou Toutes les tâches, cochez « À faire » et « En cours » au-dessus de la liste. Dans Filtrer, ajoutez une ou plusieurs priorités. Chaque fiche doit correspondre à un choix dans chacune des rubriques utilisées. Décochez une option ou effacez tous les filtres.</p>
     <h3>Suppression des tâches terminées</h3><p>Un mois après leur clôture, les tâches partagées et privées sont supprimées automatiquement avec leurs commentaires. Leur réouverture annule la suppression. Les projets, les notes privées et les fichiers restent disponibles. Les tâches déjà terminées lors de la mise à jour disposent d’un mois entier.</p>
     <h3>Prioriser et échanger</h3><p>Déplacez les fiches dans le tableau pour changer leur statut. Dans Discussion, utilisez @ pour ajouter une mention dans les notifications d’un collègue. Les documents joints sont partagés avec les quatre membres.</p>
     <h3>Analyser les projets</h3><p>Dans Statistiques, sélectionnez un mois ou une période, puis une date de référence. Un projet partagé compte une seule fois dans le total et une fois par personne impliquée. Le bouton CSV exporte les projets affichés.</p>

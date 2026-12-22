@@ -317,3 +317,159 @@ test('Restauration du ZIP dans un projet vide, conservation des fichiers, refus 
  assert.equal((await destination.hub(b)).items.filter(i=>i.kind==='project').length,6)
  assert.deepEqual((await destination.request('/api/espace?file='+id,b)).data,content)
 })
+
+test('Invitations à usage unique et connexion autonome, session longue facultative',async t=>{
+ const {hub,auth,request}=await launch(t,folder(t))
+ const a=(await auth(owner)).cookie
+ await hub(a,{action:'member',id:'m2',name:'Profil 2',email:user(2),version:1})
+ const token=(await auth({op:'invite',seat:'m2',version:2},a)).data.activation
+ const check={op:'check-invite',token}
+ assert.equal((await auth(check)).data.state,'activate')
+ const b=(await auth({op:'activate',token,email:user(2),password})).cookie
+ assert.equal((await auth(check,b)).data.state,'app')
+ assert.equal((await auth(check)).data.state,'login')
+ await auth({op:'logout'},b)
+ await hub(b,null,401)
+ const c=(await auth({op:'login',email:user(2),password,remember:true})).cookie
+ assert.equal((await hub(c)).me,'m2')
+ const token2=(await auth({op:'invite',seat:'m2',version:3},a)).data.activation
+ assert.equal((await auth({op:'check-invite',token:token2})).data.state,'reset')
+ await auth({op:'disable',seat:'m2',version:3},a)
+ assert.equal((await auth({op:'check-invite',token:token2})).data.state,'login')
+ await hub(c,null,401)
+})
+
+test('Notion • import contrôlé, liens valides, réimport sans écrasement',async t=>{
+ const {hub,auth,request}=await launch(t,folder(t)),a=(await auth(owner)).cookie
+ const {scope}=await hub(a)
+ const item={id:'nt-'+'a'.repeat(32),version:0,kind:'project',title:'Projet Z',people:['m2'],project:null,status:'active',priority:'high',notes:'Lieu',due:'2027-01-21',start:'',category:'Convention',eventDate:'2027-01-22',star:false,cover:0}
+ const task={...item,id:'nt-'+'b'.repeat(32),kind:'task',title:'T1',project:item.id}
+ const call={action:'notion-import',scope,items:[item,task]}
+ await hub(a,{...call,scope:'autre'},409)
+ await hub(a,{...call,items:[item,{...task,project:'inconnu'}]},409)
+ assert.equal((await hub(a)).items.length,0)
+ await hub(a,{...call,items:[{...item,id:'ex-p0'}]},400)
+ const added=await hub(a,call)
+ assert.deepEqual(added.added,[item.id,task.id])
+ const state=await hub(a),parent=state.items.find(i=>i.kind==='project')
+ assert.equal(parent.eventDate,item.eventDate)
+ assert.equal(state.items.find(i=>i.kind==='task').project,parent.id)
+ await hub(a,{action:'save',item:{...parent,title:'Titre modifié'}})
+ assert.equal((await hub(a,call)).skipped.length,2)
+ assert.equal((await hub(a)).items.find(i=>i.kind==='project').title,'Titre modifié')
+ await hub(a,{action:'member',id:'m2',name:'Profil 2',email:user(2),version:1})
+ const token=(await auth({op:'invite',seat:'m2',version:2},a)).data.activation
+ const b=(await auth({op:'activate',token,email:user(2),password})).cookie
+ const other=await hub(b)
+ assert.equal(other.items.length,2)
+ await hub(b,{...call,scope:other.scope},403)
+ await request('/api/begin',b,{notion:true,name:'x.txt',size:1},403)
+})
+
+import {scheduledCleanup} from '../backend/handler.mjs'
+import {deleteAt} from '../src/retention.mjs'
+import {gzipSync} from 'node:zlib'
+import {readFileSync} from 'node:fs'
+
+test('Calendrier parisien • fin de mois, année bissextile et changements d’heure',()=>{
+ const pairs=[
+  ['2027-01-31T11:36:47.999Z','2027-02-28T11:36:47.999Z'],
+  ['2028-01-30T06:00:00Z','2028-02-29T06:00:00Z'],
+  ['2026-12-20T23:45:00Z','2027-01-20T23:45:00Z'],
+  ['2027-03-14T08:18:00Z','2027-04-14T07:18:00Z'],
+  ['2026-10-12T08:18:00Z','2026-11-12T09:18:00Z'],
+  ['2027-02-28T01:30:00Z','2027-03-28T01:30:00Z'],
+  ['2027-04-30T22:30:00Z','2027-05-31T22:30:00Z']
+ ]
+ for(const [a,b] of pairs)assert.equal(deleteAt(Date.parse(a)),Date.parse(b),a)
+ assert.equal(deleteAt(null),null)
+ assert.equal(deleteAt(-1),null)
+})
+async function inspectStore(store,dir,check,save=false){
+ const key='workspace.sqlite.gz'
+ const path=join(dir,secret()+'.db')
+ writeFileSync(path,gunzipSync(await store.get(key,{type:'arrayBuffer'})))
+ const db=new DatabaseSync(path)
+ try{check(db)}finally{db.close()}
+ if(save)await store.set(key,new Uint8Array(gzipSync(readFileSync(path))).buffer)
+}
+const sampleTask={id:'',version:0,title:'Tâche',kind:'task',people:['m1'],status:'done',priority:'high',due:'2026-01-01',start:'',notes:'',star:false,cover:1,project:null}
+const samplePrivate={id:'',version:0,title:'Perso',body:'Secret',due:'2026-01-01',priority:'high',done:true,kind:'todo',links:[]}
+test('Nettoyage en production hors connexion • préavis, réouverture, fichiers, discussion et éléments privés', async t=>{
+ const dir=folder(t),{hub,request,auth,context,store}=await launch(t,dir)
+ let now=Date.parse('2027-01-31T12:05:46Z')
+ t.mock.method(Date,'now',()=>now)
+ const a=(await auth(owner)).cookie
+ const {scope}=await hub(a)
+ const save=async item=>hub(a,{action:'save',item})
+ const priv=async entry=>hub(a,{action:'personal-save',scope,entry})
+ const project=(await save({...sampleTask,title:'Projet',kind:'project'})).saved
+ const first=(await save({...sampleTask,project})).saved
+ const lone=(await save({...sampleTask,title:'Sans projet'})).saved
+ const kept=(await save({...sampleTask,title:'Rouvrir',project})).saved
+ const late=(await save({...sampleTask,title:'Nouvelle clôture',project})).saved
+ const linked=(await priv({...samplePrivate,links:[first]})).saved
+ const note=(await priv({...samplePrivate,title:'Note à garder',kind:'note',links:[first]})).saved
+ const personalKeep=(await priv({...samplePrivate,title:'Rappel à rouvrir'})).saved
+ const s=await hub(a)
+ const due=Date.parse('2027-02-28T12:05:46Z')
+ const get=(state,id)=>[...state.items,...state.personal].find(x=>x.id===id)
+ assert.equal(get(s,first).deleteAt,due)
+ assert.equal(get(s,linked).deleteAt,due)
+ assert.equal(get(s,project).deleteAt,null)
+ assert.equal(get(s,note).deleteAt,null)
+ now+=3600000
+ assert.equal(get(await save({...get(s,first),title:'Modifiée sans changer le statut',completedAt:1,deleteAt:2}),first).deleteAt,due)
+ assert.equal(get(await priv({...get(s,linked),title:'Plus tard',completedAt:1,deleteAt:2}),linked).deleteAt,due)
+ assert.equal(get(await priv({...get(s,personalKeep),done:false}),personalKeep).deleteAt,null)
+ assert.equal(get(await save({...get(s,kept),status:'active'}),kept).deleteAt,null)
+ const opened=get(await save({...get(s,late),status:'hold'}),late)
+ const last=await save({...opened,status:'done'})
+ assert.equal(get(last,late).deleteAt,due+3600000)
+ await hub(a,{action:'comment',item:first,body:'Discussion à supprimer',mentions:[]})
+ const fid=(await request('/api/begin',a,{name:'archive.txt',size:3,item:first})).data.id
+ await request('/api/part?id='+fid+'&part=0',a,Buffer.from('abc'))
+ await request('/api/finish',a,{id:fid})
+ const cleanup=()=>scheduledCleanup(context,()=>store)
+ const count=(db,table)=>db.prepare('SELECT COUNT(*) AS n FROM '+table).get().n
+ now=due-1
+ await cleanup()
+ await inspectStore(store,dir,db=>{assert.equal(count(db,'items'),5);assert.equal(count(db,'personal'),3)})
+ now=due
+ await scheduledCleanup({deploy:{context:'deploy-preview',published:false}},()=>{throw Error('preview')})
+ await cleanup()
+ await cleanup()
+ await inspectStore(store,dir,db=>{
+  assert.equal(count(db,'items'),3)
+  assert.equal(count(db,'personal'),2)
+  assert.equal(count(db,'messages'),0)
+  assert.equal(db.prepare('SELECT item FROM uploads WHERE id=?').get(fid).item,null)
+  assert.equal(db.prepare('SELECT links FROM personal WHERE id=?').get(note).links,'[]')
+  assert.deepEqual(db.prepare('SELECT id FROM items').all().map(r=>r.id).sort(),[project,kept,late].sort())
+  assert.equal(db.prepare('PRAGMA foreign_key_check').get(),undefined)
+ })
+ const b=(await auth({op:'login',email:user(1),password})).cookie
+ assert.deepEqual((await request('/api/espace?file='+fid,b)).data,Buffer.from('abc'))
+ now+=3600001
+ const after=await hub(b)
+ assert.ok(!get(after,late)&&!get(after,first)&&!get(after,lone)&&!get(after,linked))
+ assert.ok(get(after,project)&&get(after,kept)&&get(after,personalKeep)&&get(after,note))
+})
+test('Mise à jour des bases existantes • aucun effacement rétroactif, délai enregistré une seule fois',async t=>{
+ const dir=folder(t),{hub,auth,store}=await launch(t,dir)
+ const a=(await auth(owner)).cookie
+ const id=(await hub(a,{action:'save',item:sampleTask})).saved
+ const {scope}=await hub(a)
+ await hub(a,{action:'personal-save',scope,entry:samplePrivate})
+ await inspectStore(store,dir,db=>db.exec("DROP TRIGGER mark_task_created_closed; DROP TRIGGER track_task_closure; DROP TRIGGER mark_private_created_closed; DROP TRIGGER track_private_closure; DROP INDEX closed_tasks; DROP INDEX closed_private_tasks; ALTER TABLE items DROP COLUMN completedAt; ALTER TABLE personal DROP COLUMN completedAt; UPDATE items SET updated=1000; UPDATE personal SET updated=1000; DELETE FROM applied WHERE file='0005_completed_tasks.sql'"),true)
+ const start=Date.now()-2000
+ const created=await hub(a)
+ const reloaded=await hub(a)
+ assert.equal(created.items[0].id,id)
+ for(const k of ['items','personal']){
+  assert.ok(created[k][0].deleteAt>=deleteAt(start))
+  assert.equal(created[k][0].deleteAt,reloaded[k][0].deleteAt)
+ }
+ await inspectStore(store,dir,db=>assert.ok(db.prepare("SELECT file FROM applied WHERE file='0005_completed_tasks.sql'").get()))
+})
+

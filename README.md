@@ -1,10 +1,24 @@
 # Zen Projets pour GitHub et Netlify
 
-Version 2.2 • Une équipe de quatre personnes, un site de production, quatre connexions par e-mail.
+Version 2.3.0 • Une équipe de quatre personnes, un site de production, quatre connexions par e-mail.
 
 Ce dossier contient le programme sans données. L’installation démarre avec un espace indépendant. Aucune donnée du site ChatGPT ou d'une installation Render n’est copiée ou synchronisée automatiquement. Le code ci-dessous est prévu pour un petit espace de travail. Il n’y a pas d’inscription libre.
 
-## Installer depuis le navigateur
+## Mise à jour du site existant
+
+Gardez le même projet Netlify et le même stockage. Avant la publication, le responsable peut télécharger la sauvegarde de l’équipe depuis **Paramètres**. Les espaces personnels ont leurs propres sauvegardes dans **Mon espace**.
+
+- Déposez le contenu du dossier décompressé à la racine du dépôt relié au site, au niveau de `package.json`. Gardez les répertoires et leurs fichiers ensemble. Laissez les sauvegardes et les secrets hors du dépôt.
+- Une fois la publication de la branche de production terminée, actualisez la page. Vérifiez **Zen Projets · Version 2.3.0** dans **Paramètres** ou sous le formulaire de connexion.
+- Dans **Mes tâches** et **Toutes les tâches**, cochez **À faire** et **En cours** sur la ligne **Statut**. Les deux cases restent cochées. Décochez l’une pour retirer ce filtre. Les cases du panneau **Filtrer** et celles de la liste suivent la même sélection.
+- Plusieurs choix d’une rubrique s’additionnent. Les rubriques se combinent entre elles. Par exemple, choisir deux statuts et la priorité haute affiche les tâches de priorité haute dans l’un des deux statuts. **Mes tâches** se limite aux tâches qui vous sont attribuées.
+- La version comprend aussi l’import Notion depuis les paramètres du responsable, la connexion prolongée sur appareil personnel et la suppression automatique des tâches clôturées.
+
+### Durée de conservation
+
+Après un mois calendaire, le système supprime les tâches terminées, privées comme partagées, et leurs commentaires. Les fichiers restent dans **Fichiers**. Les projets et les notes privées sont conservés. Une réouverture avant la date indiquée annule la suppression. Pour les anciennes tâches dépourvues de date de clôture, le mois commence à la première migration. Le traitement programmé passe chaque heure, avec un contrôle supplémentaire au chargement de l’espace.
+
+## Première installation depuis le navigateur
 
 1. Décompressez l’archive dans un dossier vide. Dans [GitHub](https://github.com/new), créez un dépôt privé vide sur votre compte personnel si vous utilisez Netlify Free. Un dépôt privé détenu par une organisation GitHub peut demander un abonnement Netlify Pro. Si vous avez déjà déposé la version Render, utilisez un nouveau dépôt pour cette édition.
 2. Sur GitHub, choisissez **uploading an existing file** ou **Add file → Upload files**. Glissez le contenu du dossier décompressé, avec toute l’arborescence. Cliquez sur **Commit changes**. Vérifiez que `netlify.toml`, `build.mjs`, `package.json`, `package-lock.json` et les dossiers `netlify`, `sql`, `src`, `client` et `site` apparaissent directement à la racine.
@@ -20,7 +34,7 @@ Ce dossier contient le programme sans données. L’installation démarre avec u
 
 Tous les membres peuvent consulter, modifier et supprimer les données communes. L’attribution d’une tâche organise le travail sans restreindre les droits. Le premier compte gère les accès. Chaque utilisateur consulte les éléments privés de son compte dans **Mon espace**. Les tâches partagées modifiées depuis cette vue sont modifiées pour tous. Les éléments personnels restent privés dans l’application, y compris les liens vers des tâches partagées. L’administrateur technique du projet ou un détenteur des droits de réinitialisation peut avoir accès aux données. Le contenu n’est pas chiffré de bout en bout.
 
-- Les clés de session sont transmises par cookie HTTPS HttpOnly SameSite=Lax. Une session dure 12 heures. Les mots de passe sont dérivés avec scrypt et des sels distincts. Les demandes de connexion sont limitées côté serveur. Activez la double authentification des comptes GitHub et Netlify et réservez leurs droits aux personnes de confiance. N’ajoutez pas de code non relu dans une branche qui se déploie sur ce site. Désactivez les aperçus de contributions non fiables. Les espaces de stockage du site sont accessibles au code serveur du site.
+- Les clés de session sont transmises par cookie HTTPS HttpOnly SameSite=Lax. Une session dure 12 heures par défaut, ou 30 jours avec l’option « Rester connecté » sur un appareil personnel. Les mots de passe sont dérivés avec scrypt et des sels distincts. Les demandes de connexion sont limitées côté serveur. Activez la double authentification des comptes GitHub et Netlify et réservez leurs droits aux personnes de confiance. N’ajoutez pas de code non relu dans une branche qui se déploie sur ce site. Désactivez les aperçus de contributions non fiables. Les espaces de stockage du site sont accessibles au code serveur du site.
 - Mot de passe d’un collègue oublié. Dans la liste des profils, créez un lien de réinitialisation puis remettez-le au titulaire vérifié. Réinitialiser le mot de passe conserve le même espace personnel. **Retirer l’accès** révoque les sessions, l’adresse et les liens. Les tâches partagées restent affectées au profil. Son remplaçant recevra une nouvelle identité sans les anciennes notes. Les données dissociées peuvent subsister dans le stockage technique.
 - Mot de passe du responsable oublié. L’administrateur Netlify définit temporairement `ZEN_RECOVERY_KEY` avec au moins 32 caractères aléatoires nouveaux, distincts de la clé initiale. Il déploie à nouveau puis ouvre **Mot de passe oublié ? → Je suis le responsable**. Il saisit la clé de récupération, l’adresse exacte du responsable et le nouveau mot de passe. La clé est à usage unique et révoque les sessions du responsable lors de son utilisation. Retirez-la aussitôt et relancez un déploiement. Elle n’expire pas toute seule si elle n’est pas utilisée. N’utilisez jamais un ancien secret de récupération.
 

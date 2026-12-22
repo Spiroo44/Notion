@@ -1,3 +1,4 @@
+import {version} from '../package.json'
 import React,{useEffect,useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {Eye,EyeOff,ShieldCheck,KeyRound,Mail} from 'lucide-react'
@@ -42,6 +43,7 @@ function Login({mode}:{mode:'setup'|'login'|'activate'|'reset'}){
    {login&&<button type="button" className="textlink" onClick={()=>help(!advice)}>Mot de passe oublié ?</button>}
    {login&&advice&&<div className="info small">Pour un mot de passe oublié, demandez un lien de réinitialisation au responsable. Pour le compte responsable, suivez la procédure de récupération du guide d’hébergement.<br/><button type="button" className="textlink" onClick={()=>{setMessage('');recover(true)}}>Je suis le responsable</button></div>}
    {(activate||recovery)&&<a href="/" className="textlink">J’ai déjà un mot de passe · Se connecter</a>}
+   <div className="zen-version">Zen Projets · Version {version}</div>
   </form>
  </div></main>
 }
