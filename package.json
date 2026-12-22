@@ -1,0 +1,25 @@
+{
+  "name": "zen-projets-netlify",
+  "version": "2.2.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "@netlify/blobs": "11.1.15",
+    "fflate": "0.8.2"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.0",
+    "lucide-react": "1.31.0",
+    "react": "19.2.6",
+    "react-dom": "19.2.6",
+    "scheduler": "0.27.0",
+    "zod": "3.25.76"
+  }
+}

@@ -1,0 +1,9 @@
+CREATE TABLE passwords(member TEXT NOT NULL PRIMARY KEY REFERENCES members(id), salt TEXT NOT NULL, digest TEXT NOT NULL);
+CREATE TABLE sessions(token TEXT NOT NULL PRIMARY KEY, member TEXT NOT NULL REFERENCES members(id), expires INTEGER NOT NULL);
+CREATE TABLE invitations(token TEXT NOT NULL PRIMARY KEY, member TEXT NOT NULL UNIQUE REFERENCES members(id), email TEXT NOT NULL, expires INTEGER NOT NULL);
+CREATE TABLE objects(id TEXT PRIMARY KEY, data BLOB NOT NULL);
+CREATE TRIGGER invalidate_invitation AFTER UPDATE OF email ON members
+WHEN OLD.email IS NOT NEW.email
+BEGIN
+ DELETE FROM invitations WHERE member=OLD.id;
+END;
