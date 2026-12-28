@@ -1,6 +1,7 @@
 'use client'
 import React,{useEffect,useRef,useState, type ReactNode} from 'react'
 import {MySpace,blankPrivate} from './personal'
+import {SubtaskCount} from './subtasks'
 import {UsersRound,LockKeyhole,Plus,Ellipsis,Star,Pencil,Copy,Trash2,ArrowDownUp,Check,Rows3,LayoutGrid,Columns3,ChevronLeft,ChevronRight,FolderKanban,CheckSquare2,FileText,X,ChevronDown,SquareCheckBig} from 'lucide-react'
 import {Dialog,DHeader,useHub,Blank,Team,Due,ProjectLink,TaskRow,Progress,StatusControl,PriorityTag,Status,Avatar,FileRow,SelectBox,type Section} from './ui'
 import {type Item,type Personal,type Stage,type Kind,stages,stageName,priorityName,priorities,ymd,asDate,niceDate,shift,clean,isLate} from './model'
@@ -93,7 +94,7 @@ function Board({items,create,kind}:{items:Item[],create:(s:Stage)=>void,kind:Kin
    <div className="row"><Status value={s}/><span className="muted small">{list.length}</span><button aria-label={'Ajouter dans '+stageName[s]} className="icon end" onClick={()=>create(s)}><Plus size={19}/></button></div>
    {list.map(t=><div key={t.id} className={'boardcard'+(t.id===drag?.id?' moving':'')} onPointerDown={e=>start(e,t)} onDragStart={e=>e.preventDefault()}>
     <button className="btitle" onClick={()=>open(t)}>{t.kind==='project'&&<img src={'/art/'+t.cover+'.svg'} alt=""/>}{t.title}</button>
-    {t.kind==='task'&&<ProjectLink p={projects.find(p=>p.id===t.project)}/>}
+    {t.kind==='task'&&<><SubtaskCount rows={t.subtasks}/><ProjectLink p={projects.find(p=>p.id===t.project)}/></>}
     <div className="row between"><PriorityTag value={t.priority}/><Team ids={t.people} size={25}/></div>
     {t.kind==='project'&&<Progress item={t}/>}<div className="row between"><Due item={t}/><span className="statuscontrol move selectmove" title="Changer de statut"><ArrowDownUp size={15}/><select aria-label={'Déplacer '+t.title} value={s} onChange={e=>change({...t,status:e.target.value as Stage},'Statut mis à jour')}>{stages.map(k=><option key={k} value={k}>{stageName[k]}</option>)}</select></span></div>
    </div>)}

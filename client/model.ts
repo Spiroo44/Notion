@@ -12,8 +12,11 @@ export type Stage = typeof stages[number]
 export type Priority = typeof priorities[number]
 export type Kind = 'project'|'task'
 export type Member = {id:string,name:string,email:string|null,linked:boolean,version:number}
+export type Subtask = {id:string,title:string,done:boolean}
+export const maxSubtasks = 100
 export type Item = {
  deleteAt?:number|null
+ subtasks?:Subtask[]
  id:string,kind:Kind,title:string,category:string,eventDate:string,project:string|null,people:string[],status:Stage,priority:Priority,start:string,due:string,
  notes:string,cover:number,star:boolean,sample:boolean,version:number,created:number,updated:number
 }

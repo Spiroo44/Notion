@@ -1,0 +1,22 @@
+.steps{min-width:0}
+.steps-heading,.steps-count,.step-editor,.step-check{display:flex;align-items:center;gap:9px}
+.steps-heading{font-size:.875rem;font-weight:550;color:#374255}
+.steps-count,.tasktitle>.steps-count{display:inline-flex;gap:5px;width:fit-content;font-size:.78rem;font-weight:550;line-height:1.45;border-radius:6px;padding:2px 7px;background:var(--bluepale);color:#2852c9;font-variant-numeric:tabular-nums}
+.steps-count.complete{color:#087553;background:#e3f7ef}
+.steps input[type=checkbox]{width:17px;height:17px;margin:0;padding:0;flex-shrink:0;accent-color:#178761;cursor:pointer;box-shadow:none}
+.steps input[type=checkbox]:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+.step-editor{margin-top:7px}
+.step-editor input[type=text]{height:38px;flex:1;font-size:.91rem;scroll-margin-block:85px}
+.step-editor:has(input:checked) input[type=text]:not(:focus),.step-check input:checked+span{color:var(--muted);text-decoration:line-through}
+.steps-edit .steps-add{min-height:32px;margin-top:3px;display:flex}
+.steps-read{margin-top:19px;border:1px solid var(--line);border-radius:11px;padding:13px 15px 9px}
+.steps-read .steps-heading{margin-bottom:7px}
+.steps-read .track{max-width:118px;margin-left:auto}
+.step-check{padding:7px 0;font-size:.92rem;line-height:1.4;cursor:pointer;overflow-wrap:anywhere;color:var(--text);min-height:36px}
+.step-check:hover{color:var(--blue)}
+.step-check+.step-check{border-top:1px solid var(--line)}
+@media(max-width:600px){
+ .step-editor input[type=text]{font-size:1rem;height:42px}
+ .steps-edit .steps-add,.step-check{min-height:40px}
+ .steps-read{padding-inline:11px}
+}

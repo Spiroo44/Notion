@@ -3,7 +3,7 @@ import {markRemoval} from './parts.mjs'
 import {env,workspace} from './storage.mjs'
 import {z} from 'zod'
 import {examples} from './examples'
-import {type Item,type Member, type Workspace,type Personal, stages,priorities,seats,maxFile,covers,sampleTypes} from '../client/model'
+import {type Item,type Member, type Workspace,type Personal, stages,priorities,seats,maxFile,covers,sampleTypes,maxSubtasks} from '../client/model'
 
 const names=['Camille Martin','Lucas Bernard','Léa Dubois','Hugo Morel']
 class Fault extends Error {
@@ -26,6 +26,9 @@ const record=z.object({
  category:z.string().trim().max(55).default(''),eventDate:date.default(''),
  star:z.boolean(),cover:z.number().int().min(0).max(covers.length-1)
 })
+const subtasks=z.array(z.object({
+ id:z.string().uuid(),title:z.string().trim().min(1).max(140),done:z.boolean()
+})).max(maxSubtasks).refine(rows=>new Set(rows.map(r=>r.id)).size===rows.length)
 const privateItem=z.object({
  id:z.union([z.string().uuid(),z.literal('')]),version:z.number().int().min(0),kind:z.enum(['note','todo']),
  title:z.string().trim().min(1).max(140),body:z.string().max(25000),priority:z.enum(priorities),done:z.boolean(),due:date,
@@ -45,7 +48,7 @@ const actions=z.discriminatedUnion('action',[
  z.object({action:z.literal('personal-save'),scope:z.string(),entry:privateItem}),
  z.object({action:z.literal('personal-remove'),scope:z.string(),id:z.string().uuid(),version:z.number().int().positive()}),
  z.object({action:z.literal('personal-restore'),scope:z.string(),entries:z.array(privateItem).min(1).max(40)}),
- z.object({action:z.literal('save'),item:record}),
+ z.object({action:z.literal('save'),item:record.extend({subtasks:subtasks.optional()})}),
  z.object({action:z.literal('remove'),id:key,version:z.number().int().positive()}),
  z.object({action:z.literal('member'),id:personId,name:displayName,email:z.union([z.literal(''),z.string().trim().email().max(254)]),version:z.number().int().positive()}),
  z.object({action:z.literal('comment'),item:key,body:z.string().trim().min(1).max(4000),mentions:people}),
@@ -69,7 +72,7 @@ async function resolve(account:Account){
 async function snapshot(me:string,scope:string,saved?:string){
  const [users,records,files,messages,privateRows]=await db().batch([
   sql('SELECT * FROM members ORDER BY id'),
-  sql('SELECT * FROM items ORDER BY created DESC,id'),
+  sql('SELECT i.*,s.entries AS steps FROM items i LEFT JOIN task_subtasks s ON s.task=i.id ORDER BY i.created DESC,i.id'),
   sql('SELECT * FROM uploads ORDER BY created DESC'),
   sql('SELECT * FROM messages ORDER BY created ASC'),
   sql('SELECT id,kind,title,body,due,priority,done,links,version,created,updated,completedAt FROM personal WHERE owner=? ORDER BY updated DESC,id',scope)
@@ -81,7 +84,8 @@ async function snapshot(me:string,scope:string,saved?:string){
   deleteAt:r.kind==='todo'&&r.done?deleteAt(completedAt):null,
   links:(JSON.parse(String(r.links)) as string[]).filter(id=>visible.has(id))})) as Personal[]
  const data:Workspace={me,members,scope,personal,
-  items:(records.results as Record<string,unknown>[]).map(({completedAt,...r})=>({...r,
+  items:(records.results as Record<string,unknown>[]).map(({completedAt,steps,...r})=>({...r,
+   ...(steps?{subtasks:JSON.parse(String(steps))}:{}),
    deleteAt:r.kind==='task'&&r.status==='done'?deleteAt(completedAt):null,
    category:r.category||(r.sample&&/^ex-p[0-5]$/.test(String(r.id))?sampleTypes[Number(String(r.id).slice(-1))]:''),
    eventDate:r.eventDate||(r.sample&&r.kind==='project'?r.due:''),
@@ -163,6 +167,7 @@ async function perform(req:Request,account:Account){
   }
   case 'save': {
    const r=a.item
+   if(r.kind!=='task'&&r.subtasks!==undefined)fail('Les sous-tâches doivent être rattachées à une tâche.')
    if(r.due&&r.start&&r.start>r.due) fail('La date limite doit suivre la date de début.')
    if(r.kind==='project') r.project=null
    else {r.star=false;r.category='';r.eventDate=''}
@@ -174,6 +179,14 @@ async function perform(req:Request,account:Account){
    }else{
     changed(await sql('UPDATE items SET title=?,category=?,eventDate=?,project=?,people=?,status=?,priority=?,start=?,due=?,notes=?,cover=?,star=?,sample=0,version=version+1,updated=? WHERE id=? AND kind=? AND version=?',
      r.title,r.category,r.eventDate,r.project,JSON.stringify(r.people),r.status,r.priority,r.start,r.due,r.notes,r.cover,+r.star,time,r.id,r.kind,r.version).run())
+   }
+   // The version check above guards both writes. inWorkspace commits the snapshot
+   // only on success. A client without a checklist field leaves existing rows alone.
+   if(r.subtasks!==undefined){
+    if(r.subtasks.length){
+     await sql('INSERT INTO task_subtasks(task,entries) VALUES(?,?) ON CONFLICT(task) DO UPDATE SET entries=excluded.entries',
+      saved,JSON.stringify(r.subtasks)).run()
+    }else await sql('DELETE FROM task_subtasks WHERE task=?',saved).run()
    }
    if(r.project) await sql('UPDATE items SET sample=0 WHERE id=? AND sample=1',r.project).run()
    break

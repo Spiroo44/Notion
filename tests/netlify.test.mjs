@@ -5,7 +5,7 @@ import {getStore} from '@netlify/blobs'
 import {BlobsServer} from '@netlify/blobs/server'
 import {main} from '../backend/handler.mjs'
 import {gunzipSync} from 'node:zlib'
-import {randomBytes} from 'node:crypto'
+import {randomBytes,randomUUID} from 'node:crypto'
 import {mkdtempSync,writeFileSync,mkdirSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
@@ -404,7 +404,7 @@ test('Nettoyage en production hors connexion • préavis, réouverture, fichier
  const save=async item=>hub(a,{action:'save',item})
  const priv=async entry=>hub(a,{action:'personal-save',scope,entry})
  const project=(await save({...sampleTask,title:'Projet',kind:'project'})).saved
- const first=(await save({...sampleTask,project})).saved
+ const first=(await save({...sampleTask,project,subtasks:[{id:randomUUID(),title:'Vérifier le matériel',done:true}]})).saved
  const lone=(await save({...sampleTask,title:'Sans projet'})).saved
  const kept=(await save({...sampleTask,title:'Rouvrir',project})).saved
  const late=(await save({...sampleTask,title:'Nouvelle clôture',project})).saved
@@ -441,6 +441,7 @@ test('Nettoyage en production hors connexion • préavis, réouverture, fichier
  await cleanup()
  await inspectStore(store,dir,db=>{
   assert.equal(count(db,'items'),3)
+  assert.equal(count(db,'task_subtasks'),0)
   assert.equal(count(db,'personal'),2)
   assert.equal(count(db,'messages'),0)
   assert.equal(db.prepare('SELECT item FROM uploads WHERE id=?').get(fid).item,null)
@@ -471,5 +472,74 @@ test('Mise à jour des bases existantes • aucun effacement rétroactif, délai
   assert.equal(created[k][0].deleteAt,reloaded[k][0].deleteAt)
  }
  await inspectStore(store,dir,db=>assert.ok(db.prepare("SELECT file FROM applied WHERE file='0005_completed_tasks.sql'").get()))
+})
+
+test('Sous-tâches • anciens accès, création groupée, partage, conflits et suppression',async t=>{
+ const dir=folder(t),{hub,auth,request,store}=await launch(t,dir)
+ const a=(await auth({...owner,remember:true})).cookie
+ await hub(a,{action:'member',id:'m2',name:'Profil 2',email:user(2),version:1})
+ const token=(await auth({op:'invite',seat:'m2',version:2},a)).data.activation
+ const b=(await auth({op:'activate',token,email:user(2),password})).cookie
+ const save=(cookie,item,status=200)=>hub(cookie,{action:'save',item},status)
+ const project=(await save(a,{...sampleTask,kind:'project',title:'Atelier',status:'active'})).saved
+ const task={...sampleTask,status:'planned',title:'Organisation',project,people:['m1','m2']}
+ const previous=(await save(b,{...task,title:'Tâche existante'})).saved
+ const before=await hub(a)
+ await hub(a,{action:'personal-save',scope:before.scope,entry:{...samplePrivate,done:false,links:[previous]}})
+ // Simulate the schema and previously issued sessions of an existing site.
+ await inspectStore(store,dir,db=>db.exec("DROP TABLE task_subtasks; DELETE FROM applied WHERE file='0006_subtasks.sql'"),true)
+ assert.equal((await request('/api/session',b)).data.state,'app')
+ const migrated=await hub(a)
+ assert.deepEqual(migrated.members,before.members)
+ assert.deepEqual(migrated.items,before.items)
+ assert.equal(migrated.scope,before.scope)
+ assert.deepEqual(migrated.personal[0].links,[previous])
+ assert.equal((await hub(b)).personal.length,0)
+ const steps=['Valider le devis','Réserver la salle'].map(title=>({id:randomUUID(),title,done:false}))
+ const fresh=await save(a,{...task,subtasks:steps})
+ const find=(state,id=fresh.saved)=>state.items.find(i=>i.id===id)
+ assert.equal(fresh.items.length,3)
+ const copy=find(await hub(b))
+ assert.deepEqual(copy.subtasks,steps)
+ const checked=steps.map(s=>({...s,done:true}))
+ const after=find(await save(b,{...copy,subtasks:checked}))
+ assert.equal(after.status,'planned')
+ assert.equal(after.deleteAt,null)
+ assert.equal(after.version,copy.version+1)
+ await save(a,{...copy,subtasks:[]},409)
+ assert.deepEqual(find(await hub(a)).subtasks,checked)
+ // An older open tab can still edit the task without erasing its checklist.
+ const {subtasks,...legacy}=after
+ const edited=find(await save(a,{...legacy,priority:'low'}))
+ assert.deepEqual(edited.subtasks,checked)
+ const reduced=[{...steps[1],title:'Réserver la grande salle'}]
+ const renamed=find(await save(a,{...edited,subtasks:reduced}))
+ assert.deepEqual(renamed.subtasks,reduced)
+ const removed=find(await save(b,{...renamed,subtasks:[]}))
+ assert.equal(removed.subtasks,undefined)
+ const older=find(await save(a,{...find(migrated,previous),subtasks:steps}),previous)
+ assert.deepEqual(older.subtasks,steps)
+ const backup=join(dir,'checklist.sqlite')
+ writeFileSync(backup,unpack((await request('/api/backup',a)).data).sqlite)
+ const db=new DatabaseSync(backup,{readOnly:true})
+ try{assert.deepEqual(JSON.parse(db.prepare('SELECT entries FROM task_subtasks WHERE task=?').get(previous).entries),steps)}finally{db.close()}
+ await hub(a,{action:'remove',id:project,version:find(migrated,project).version})
+ const detached=find(await hub(b),previous)
+ assert.equal(detached.project,null)
+ assert.deepEqual(detached.subtasks,steps)
+ await hub(b,{action:'remove',id:previous,version:detached.version})
+ await inspectStore(store,dir,db=>assert.equal(db.prepare('SELECT count(*) n FROM task_subtasks').get().n,0))
+})
+
+test('Sous-tâches • refus intégral des formulaires incohérents',async t=>{
+ const {hub,auth}=await launch(t,folder(t)),cookie=(await auth(owner)).cookie
+ const row={id:randomUUID(),title:'Préparer le jeu',done:false}
+ const task={...sampleTask,status:'active'}
+ for(const subtasks of [[row,row],[{...row,title:'  '}],[{...row,title:'a'.repeat(141)}],
+  [{...row,id:'invalide'}],[{...row,done:'false'}],Array.from({length:101},()=>({...row,id:randomUUID()}))]){
+  await hub(cookie,{action:'save',item:{...task,subtasks}},400)
+ }
+ await hub(cookie,{action:'save',item:{...task,kind:'project',subtasks:[row]}},400)
+ assert.equal((await hub(cookie)).items.length,0)
 })
 

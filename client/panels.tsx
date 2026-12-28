@@ -51,7 +51,7 @@ function SearchPanel({close}:{close:()=>void}){
  const {data}=useHub()
  const [q,set]=useState('')
  const val=clean(q)
- const list=data.items.filter(t=>clean([t.title,t.category,t.notes,...t.people.map(id=>data.members.find(u=>u.id===id)?.name),...data.messages.filter(m=>m.item===t.id).map(m=>m.body)].join(' ')).includes(val))
+ const list=data.items.filter(t=>clean([t.title,t.category,t.notes,...(t.subtasks||[]).map(s=>s.title),...t.people.map(id=>data.members.find(u=>u.id===id)?.name),...data.messages.filter(m=>m.item===t.id).map(m=>m.body)].join(' ')).includes(val))
  const files=data.files.filter(f=>clean(f.name).includes(val))
  return <Dialog label="Rechercher" close={close} cls="finder"><DHeader title="Rechercher" close={close}/>
   <div className="formbody"><div className="searchfield"><Search size={20}/><input data-focus placeholder="Projet, tâche, personne, document…" value={q} aria-label="Rechercher" onChange={e=>set(e.target.value)}/></div>

@@ -3,6 +3,7 @@ import React,{useState} from 'react'
 import {FilterButton,LocalChips} from './task-filters'
 import {matcher,empty,startingStatus,single} from './filters'
 import {CleanupDate} from './cleanup-date'
+import {SubtaskEditor,SubtaskList} from './subtasks'
 import {AttachedPersonal} from './personal'
 import {LockKeyhole,Pencil,Plus,Trash2,Check,AtSign,Tag,CalendarDays,Flag,Send,Star,X,ArrowLeft,CheckSquare2,MessagesSquare,Paperclip,Users,ChevronRight,FolderKanban} from 'lucide-react'
 import {Dialog,DHeader,useHub,Avatar,Team,Due,PriorityTag,Staged,SelectBox,PersonChoice,TaskRow,Progress,ProjectLink,StatusControl,FileRow,Drop} from './ui'
@@ -29,8 +30,13 @@ export function Editor({initial,close}:{initial:Item,close:()=>void}){
   if(busy||saving)return
   if(!i.title.trim()){notice('Ajoutez un titre.',true);return}
   if(i.due&&i.start&&i.start>i.due){notice('La date limite doit suivre la date de début.',true);return}
+  // Enter adds a draft line. Only freshly added blank rows can be ignored.
+  if(i.subtasks?.some(s=>!s.title.trim()&&initial.subtasks?.some(old=>old.id===s.id))){
+   notice('Donnez un titre à la sous-tâche ou retirez-la avec la croix.',true);return
+  }
+  const subtasks=i.subtasks?.filter(s=>s.title.trim())
   setSaving(true)
-  const result=await send({action:'save',item:{...i,category:types.find(t=>clean(t)===clean(i.category))||i.category.trim()}})
+  const result=await send({action:'save',item:{...i,subtasks,category:types.find(t=>clean(t)===clean(i.category))||i.category.trim()}})
   if(result?.saved){
    const ok=!files.length||await upload(files,result.saved)
    close()
@@ -49,6 +55,8 @@ export function Editor({initial,close}:{initial:Item,close:()=>void}){
    <label className="field">{isProject?'Nom du projet':'Titre de la tâche'}<input data-focus placeholder={isProject?'Ex. Séminaire de rentrée':'Ex. Confirmer le lieu'} maxLength={140} required value={i.title} onChange={e=>patch({title:e.target.value})}/></label>
    {isProject?<div className="field">Couverture<div className="covers">{covers.map((c,k)=><button type="button" key={k} aria-label={c.title} title={c.title} aria-pressed={i.cover===k} onClick={()=>patch({cover:k})}><img src={'/art/'+k+'.svg'} alt=""/>{i.cover===k&&<Check size={17} strokeWidth={3}/>}</button>)}</div></div>:
     <label className="field">Projet<SelectBox label="Projet" value={i.project||''} options={ [['','Hors projet'],...projects.map(p=>[p.id,p.title] as [string,string])]} onChange={id=>patch({project:id||null})}/></label>}
+   {!isProject&&!!(i.project||i.subtasks?.length||initial.subtasks?.length)&&
+    <SubtaskEditor rows={i.subtasks||[]} onChange={subtasks=>patch({subtasks})} disabled={busy||saving}/>}
    {isProject&&<div className="grid2">
     <div className="field">Type de projet
     {custom?<div className="row"><input autoFocus aria-label="Nouveau type de projet" maxLength={55} placeholder="Ex. Inauguration" value={i.category} onChange={e=>patch({category:e.target.value})}/><button type="button" className="icon" aria-label="Choisir dans la liste" onClick={()=>{patch({category:''});setCustom(false)}}><X size={15}/></button></div>:
@@ -98,7 +106,7 @@ export function Thread({item}:{item:Item}){
  </div>
 }
 export function Detail({item:i,initialTab,close,back}:{item:Item,initialTab?:string,close:()=>void,back?:(()=>void)}){
- const {day,data,projects,change,edit,add,tasks,upload,send,confirm,notice}=useHub()
+ const {day,data,projects,change,edit,add,tasks,upload,send,confirm,notice,busy}=useHub()
  const p=i.kind==='project',title=p?'projet':'tâche'
  const [tab,setTab]=useState(initialTab||(p?'tasks':'comments'))
  const kids=tasks.filter(t=>t.project===i.id)
@@ -111,7 +119,7 @@ export function Detail({item:i,initialTab,close,back}:{item:Item,initialTab?:str
  const parent=projects.find(t=>t.id===i.project)
  const from=i.start?niceDate(i.start,true):''
  function del(){
-  confirm('Supprimer '+(p?'le projet':'la tâche')+' ?', '« '+i.title+' » et ses commentaires seront supprimés.'+(kids.length?' Les tâches seront conservées hors projet.':'')+(files.length?' Les pièces jointes resteront dans Fichiers.':''),async()=>{
+  confirm('Supprimer '+(p?'le projet':'la tâche')+' ?', '« '+i.title+' »'+(i.subtasks?.length?', ses sous-tâches':'')+' et ses commentaires seront supprimés.'+(kids.length?' Les tâches seront conservées hors projet.':'')+(files.length?' Les pièces jointes resteront dans Fichiers.':''),async()=>{
    if(await send({action:'remove',id:i.id,version:i.version})){close();notice(p?'Projet supprimé':'Tâche supprimée')}
   })
  }
@@ -120,7 +128,7 @@ export function Detail({item:i,initialTab,close,back}:{item:Item,initialTab?:str
   <div className="detailinner">
    <div className="row between subactions">
     <div className="row">{back&&<button className="icon" aria-label="Retour" onClick={back}><ArrowLeft size={17}/></button>}{p?<span className="muted small row"><FolderKanban size={16}/>Projet</span>:<ProjectLink p={parent}/>}{i.sample&&<span className="example">Exemple</span>}</div>
-    <div className="row">{p&&<button className="icon" aria-label={i.star?'Retirer des favoris':'Ajouter aux favoris'} onClick={()=>change({...i,star:!i.star})}><Star size={18} className={i.star?'star':''}/></button>}<button className="btn compact" onClick={()=>edit(i)}><Pencil size={15}/>Modifier</button><button className="icon redhover" aria-label="Supprimer" onClick={del}><Trash2 size={17}/></button>
+    <div className="row">{p&&<button className="icon" aria-label={i.star?'Retirer des favoris':'Ajouter aux favoris'} onClick={()=>change({...i,star:!i.star})}><Star size={18} className={i.star?'star':''}/></button>}<button className="btn compact" disabled={busy} onClick={()=>edit(i)}><Pencil size={15}/>Modifier</button><button className="icon redhover" aria-label="Supprimer" disabled={busy} onClick={del}><Trash2 size={17}/></button>
     <button aria-label="Fermer" className="icon" onClick={close}><X size={20}/></button></div>
    </div>
    <h2>{i.title}</h2>
@@ -132,6 +140,7 @@ export function Detail({item:i,initialTab,close,back}:{item:Item,initialTab?:str
     <span><CalendarDays/>Dates</span><div className="row dates">{from&&<>{from}<ChevronRight size={14}/></>}<Due item={i} full/></div>
    </div>
    {!p&&<CleanupDate stamp={i.deleteAt} detail/>}
+   {!p&&<SubtaskList rows={i.subtasks||[]} disabled={busy} onChange={subtasks=>change({...i,subtasks})}/>}
    {i.notes&&<p className="notes">{i.notes.split(/(https?:\/\/[^\s]+)/g).map((bit,j)=>/^https?:\/\//.test(bit)?<a key={j} target="_blank" rel="noopener noreferrer" href={bit}>{bit}</a>:bit)}</p>}
    <div className="tabs detailtabs">
     {p&&<button className={tab==='tasks'?'selected':''} onClick={()=>setTab('tasks')}><CheckSquare2 size={16}/>Tâches <span>{kids.length}</span></button>}
