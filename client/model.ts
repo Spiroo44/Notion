@@ -27,7 +27,7 @@ export type Personal = {
  id:string,kind:'note'|'todo',title:string,body:string,links:string[],due:string,priority:Priority,
  done:boolean,version:number,created:number,updated:number
 }
-export type Workspace = {me:string,scope:string,personal:Personal[],members:Member[],items:Item[],files:Upload[],messages:Entry[]}
+export type Workspace = {me:string,scope:string,personal:Personal[],members:Member[],items:Item[],files:Upload[],messages:Entry[],projectOrder:string[]}
 export type Seats = {available:Member[],email:string}
 
 export function asDate(value:string){return new Date(value+'T12:00:00')}

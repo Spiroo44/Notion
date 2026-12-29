@@ -1,6 +1,6 @@
 # Zen Projets pour GitHub et Netlify
 
-Version 2.4.0 • Une équipe de quatre personnes, un site de production, quatre connexions par e-mail.
+Version 2.5.0 • Une équipe de quatre personnes, un site de production, quatre connexions par e-mail.
 
 Ce dossier contient le programme sans données. L’installation démarre avec un espace indépendant. Aucune donnée du site ChatGPT ou d'une installation Render n’est copiée ou synchronisée automatiquement. Le code ci-dessous est prévu pour un petit espace de travail. Il n’y a pas d’inscription libre.
 
@@ -9,10 +9,12 @@ Ce dossier contient le programme sans données. L’installation démarre avec u
 Gardez le même projet Netlify et le même stockage. Avant la publication, le responsable peut télécharger la sauvegarde de l’équipe depuis **Paramètres**. Les espaces personnels ont leurs propres sauvegardes dans **Mon espace**.
 
 - Déposez le contenu du dossier décompressé à la racine du dépôt relié au site, au niveau de `package.json`. Gardez les répertoires et leurs fichiers ensemble. Laissez les sauvegardes et les secrets hors du dépôt.
-- Une fois la publication de la branche de production terminée, actualisez la page. Vérifiez **Zen Projets · Version 2.4.0** dans **Paramètres** ou sous le formulaire de connexion.
+- Une fois la publication de la branche de production terminée, actualisez la page. Vérifiez **Zen Projets · Version 2.5.0** dans **Paramètres** ou sous le formulaire de connexion.
+- Dans **Projets → Trier → Ordre manuel** (par défaut), déplacez la poignée à six points. Une ligne bleue indique la position de dépôt. Cliquez sur la poignée pour choisir une position, utilisez les flèches du clavier ou annulez un glissement avec **Échap**.
+- La galerie, la liste et le tableau partagent le même ordre pour les quatre membres. Les nouveaux projets apparaissent en tête. Dans le tableau, changer de colonne modifie aussi le statut. Seules les places des projets visibles concernés sont réorganisées. Les tris par date ou par priorité permettent de consulter une autre vue sans effacer le classement manuel.
 - Pour créer une liste dans une tâche, ouvrez un projet, puis **Nouvelle tâche → Ajouter une sous-tâche**. Saisissez le titre et appuyez sur **Entrée** pour ajouter la suivante. **Créer la tâche** enregistre toute la liste. Une ligne vide ajoutée par erreur est ignorée.
 - Pour cocher ou rouvrir une sous-tâche, ouvrez la fiche de la tâche. Utilisez **Modifier** pour ajouter, renommer ou retirer des sous-tâches. Le compteur est partagé avec l’équipe. Le statut de la tâche principale reste manuel. Les sous-tâches ne sont pas comptées comme des tâches supplémentaires dans les statistiques.
-- La mise à jour conserve les accès et crée automatiquement une table dédiée dans le stockage existant. Les sous-tâches suivent la tâche si elle change de projet et disparaissent avec elle à sa suppression. La sauvegarde d’équipe les inclut.
+- La mise à jour conserve les accès et enregistre automatiquement les positions et les sous-tâches dans des tables dédiées du stockage existant. Les sous-tâches suivent la tâche si elle change de projet et disparaissent avec elle à sa suppression. La sauvegarde d’équipe les inclut.
 - Dans **Mes tâches** et **Toutes les tâches**, cochez **À faire** et **En cours** sur la ligne **Statut**. Les deux cases restent cochées. Décochez l’une pour retirer ce filtre. Les cases du panneau **Filtrer** et celles de la liste suivent la même sélection.
 - Plusieurs choix d’une rubrique s’additionnent. Les rubriques se combinent entre elles. Par exemple, choisir deux statuts et la priorité haute affiche les tâches de priorité haute dans l’un des deux statuts. **Mes tâches** se limite aux tâches qui vous sont attribuées.
 - La version comprend aussi l’import Notion depuis les paramètres du responsable, la connexion prolongée sur appareil personnel et la suppression automatique des tâches clôturées.

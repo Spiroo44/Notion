@@ -543,3 +543,58 @@ test('Sous-tâches • refus intégral des formulaires incohérents',async t=>{
  assert.equal((await hub(cookie)).items.length,0)
 })
 
+
+test('Projets • migration, ordre partagé, vue filtrée, sauvegarde et conflits',async t=>{
+ const dir=folder(t)
+ const {auth,hub,store,request}=await launch(t,dir)
+ const a=(await auth({...owner,demo:true})).cookie
+ await hub(a,{action:'member',id:'m2',name:'Profil 2',email:user(2),version:1})
+ const token=(await auth({op:'invite',seat:'m2',version:2},a)).data.activation
+ const b=(await auth({op:'activate',token,email:user(2),password})).cookie
+ const before=await hub(a)
+ await inspectStore(store,dir,db=>db.exec("DROP TABLE project_positions; DELETE FROM applied WHERE file='0007_project_positions.sql'"),true)
+ assert.equal((await request('/api/session',b)).data.state,'app')
+ const migrated=await hub(a)
+ assert.deepEqual(migrated,before)
+ const order=before.items.filter(p=>p.kind==='project').map(p=>p.id)
+ assert.deepEqual(migrated.projectOrder,order)
+ const [p0,p1,p2,p3,p4,p5]=order
+ const scope=(await hub(b)).scope
+ const move={action:'move-project',scope,id:p4,version:1,visible:[p0,p1,p4],index:0,lane:'active'}
+ const state=await hub(b,move)
+ assert.deepEqual(state.items,before.items)
+ assert.deepEqual(state.projectOrder,[p4,p0,p2,p3,p1,p5])
+ assert.deepEqual((await hub(a)).projectOrder,state.projectOrder)
+ // This client was still showing the original order when the other user saved.
+ await hub(a,{...move,scope:before.scope,id:p0,index:2},409)
+ await hub(a,move,409)
+ await hub(b,{...move,id:p0,visible:[p4,p0,p0]},409)
+ await hub(b,{...move,visible:[p4,p0],index:2},409)
+ await hub(b,{...move,id:'ex-p0t0',visible:['ex-p0t0',p4]},409)
+ await hub(b,{...move,visible:[p4,p2]},409)
+ await hub(b,{...move,visible:[p4,p0],lane:'unknown'},400)
+ await hub(null,move,401)
+ assert.deepEqual((await hub(a)).projectOrder,state.projectOrder)
+ // A cross-column drop changes just the selected project's status and the order together.
+ const drop={...move,id:p2,visible:[p4,p0,p2,p1],index:1}
+ const next=await hub(b,drop)
+ assert.deepEqual(next.projectOrder,[p4,p2,p0,p3,p1,p5])
+ assert.equal(next.items.find(i=>i.id===p2).status,'active')
+ assert.equal(next.items.find(i=>i.id===p2).version,2)
+ assert.deepEqual(next.items.filter(i=>i.id!==p2),before.items.filter(i=>i.id!==p2))
+ await hub(b,{...drop,visible:[p4,p2,p0,p1],index:3},409)
+ assert.deepEqual((await hub(b)).projectOrder,next.projectOrder)
+ const dump=unpack((await request('/api/backup',a)).data)
+ const path=join(dir,'ordre.sqlite')
+ writeFileSync(path,dump.sqlite)
+ const backup=new DatabaseSync(path,{readOnly:true})
+ try{assert.deepEqual(backup.prepare('SELECT project FROM project_positions ORDER BY position').all().map(row=>row.project),next.projectOrder)}
+ finally{backup.close()}
+ const newProject=await hub(a,{action:'save',item:{...sampleTask,kind:'project',title:'Nouveau',status:'planned'}})
+ assert.deepEqual(newProject.projectOrder,[newProject.saved,...next.projectOrder])
+ const edited=await hub(a,{action:'save',item:{...next.items.find(i=>i.id===p0),notes:'Texte modifié'}})
+ assert.deepEqual(edited.projectOrder,newProject.projectOrder)
+ const removed=await hub(a,{action:'remove',id:p2,version:2})
+ assert.deepEqual(removed.projectOrder,edited.projectOrder.filter(id=>id!==p2))
+ await inspectStore(store,dir,db=>assert.equal(db.prepare('SELECT * FROM project_positions WHERE project=?').get(p2),undefined))
+})

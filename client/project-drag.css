@@ -1,0 +1,32 @@
+.project-layout [data-project-id]{user-select:none;-webkit-user-select:none}
+.project-layout .boardcard{position:relative;touch-action:auto}
+.project-layout .card .ctitle h3 button:after,.project-layout .tabletitle,.project-layout .btitle{cursor:grab}
+.project-grip{flex:none;display:inline-flex;align-items:center;justify-content:center;cursor:grab;touch-action:none;-webkit-touch-callout:none;width:30px;height:32px;color:#62718b;border-radius:8px}
+.project-grip:hover,.project-grip:focus-visible{color:var(--blue);background:var(--bluepale)}
+.card>.project-grip,.boardcard>.project-grip{position:absolute;z-index:1;top:11px;left:11px;background:rgba(255,255,255,.94);box-shadow:0 1px 5px #14214026;color:#42526b}
+.boardcard>.project-grip{top:21px;left:21px}
+.card>.project-grip:hover,.boardcard>.project-grip:hover{background:white;color:var(--blue)}
+.project-cell{gap:7px}
+.project-cell .project-grip{margin-left:-7px}
+.project-layout.in-motion,.project-layout.in-motion *{cursor:grabbing!important}
+[data-drop-lane=active] [data-lane=active],
+[data-drop-lane=planned] [data-lane=planned],
+[data-drop-lane=hold] [data-lane=hold],
+[data-drop-lane=done] [data-lane=done]{background:#eef4ff;border-color:#95b3ff}
+body:has(.project-layout.in-motion)>.toast{pointer-events:none}
+.move-project>.toast:not(.bad){display:none}
+.move-project>.toast.bad{position:static;transform:none;margin:0 auto 12px}
+.project-layout[aria-busy=true] .project-grip{cursor:progress;opacity:.65}
+.project-preview,.project-insert{position:fixed;pointer-events:none;z-index:101}
+.project-preview{width:min(230px,88vw);border-radius:11px;padding:12px 15px;background:#fff;box-shadow:0 6px 24px #14245d26;border:1px solid #aac2fc}
+.project-preview strong{display:block;font-size:.94rem}
+.project-preview span{display:block;color:var(--blue);font-size:.81rem;margin-top:3px}
+.project-insert{background:var(--blue);border-radius:5px;box-shadow:0 0 0 2px #ffffffcc}
+.manual-sort-hint{margin:-8px 0 18px;font-size:.85rem;color:var(--muted)}
+.manual-sort-hint .textlink{display:inline}
+dialog.move-project{width:min(430px,94vw)}
+.move-project .formbody strong{overflow-wrap:anywhere}
+.move-project select{width:100%;text-overflow:ellipsis}
+@media (pointer:coarse){
+ .project-grip{width:38px;height:40px}
+}

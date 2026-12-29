@@ -1,6 +1,7 @@
 'use client'
 import React,{useEffect,useRef,useState, type ReactNode} from 'react'
 import {MySpace,blankPrivate} from './personal'
+import {ProjectGrip,ProjectLayout} from './project-drag'
 import {SubtaskCount} from './subtasks'
 import {UsersRound,LockKeyhole,Plus,Ellipsis,Star,Pencil,Copy,Trash2,ArrowDownUp,Check,Rows3,LayoutGrid,Columns3,ChevronLeft,ChevronRight,FolderKanban,CheckSquare2,FileText,X,ChevronDown,SquareCheckBig} from 'lucide-react'
 import {Dialog,DHeader,useHub,Blank,Team,Due,ProjectLink,TaskRow,Progress,StatusControl,PriorityTag,Status,Avatar,FileRow,SelectBox,type Section} from './ui'
@@ -35,9 +36,10 @@ function More({item}:{item:Item}){
  </>}</Pop>
 }
 
-function ProjectCard({item:p}:{item:Item}){
+function ProjectCard({item:p,manual}:{item:Item,manual:boolean}){
  const {open}=useHub()
- return <article className="card">
+ return <article className="card" data-project-id={p.id}>
+  {manual&&<ProjectGrip item={p}/>}
   <img className="cover" src={'/art/'+p.cover+'.svg'} alt="" draggable="false"/>
   <div className="cardbody">
    <div className="row ctitle"><h3><button title={p.title} onClick={()=>open(p)}>{p.title}</button></h3><More item={p}/></div>
@@ -47,14 +49,14 @@ function ProjectCard({item:p}:{item:Item}){
   </div>
  </article>
 }
-function ListView({items}:{items:Item[]}){
+function ListView({items,manual}:{items:Item[],manual:boolean}){
  const {open}=useHub()
  return <div className="tablewrap"><table><thead><tr>
  {['Projet','Statut','Priorité','Équipe','Date limite','Progression',''].map(c=><th key={c}>{c}</th>)}</tr></thead><tbody>
- {items.map(p=><tr key={p.id}><td><button className="tabletitle" onClick={()=>open(p)}><img alt="" src={'/art/'+p.cover+'.svg'}/><span>{p.title}<small className="tabletype">{p.category||"Sans type"}</small></span></button></td><td><StatusControl item={p}/></td><td><PriorityTag value={p.priority}/></td><td><Team ids={p.people} size={27}/></td><td><Due item={p}/></td><td><Progress item={p}/></td><td><More item={p}/></td></tr>)}
+ {items.map(p=><tr key={p.id} data-project-id={p.id}><td><div className="row project-cell">{manual&&<ProjectGrip item={p}/>}<button className="tabletitle" onClick={()=>open(p)}><img alt="" src={'/art/'+p.cover+'.svg'}/><span>{p.title}<small className="tabletype">{p.category||"Sans type"}</small></span></button></div></td><td><StatusControl item={p}/></td><td><PriorityTag value={p.priority}/></td><td><Team ids={p.people} size={27}/></td><td><Due item={p}/></td><td><Progress item={p}/></td><td><More item={p}/></td></tr>)}
  </tbody></table></div>
 }
-function Board({items,create,kind}:{items:Item[],create:(s:Stage)=>void,kind:Kind}){
+function Board({items,create,kind,manual=false}:{items:Item[],create:(s:Stage)=>void,kind:Kind,manual?:boolean}){
  const {open,change,projects}=useHub()
  const [over,setOver]=useState('')
  const [drag,setDrag]=useState<{id:string,x:number,y:number,title:string}|null>(null)
@@ -65,7 +67,7 @@ function Board({items,create,kind}:{items:Item[],create:(s:Stage)=>void,kind:Kin
   return column?.dataset.lane as Stage|undefined
  }
  function start(e:React.PointerEvent,t:Item){
-  if(e.button!==0||!e.isPrimary||(e.target as HTMLElement).closest('select'))return
+  if(manual||e.button!==0||!e.isPrimary||(e.target as HTMLElement).closest('select'))return
   stopClick.current=false
   pointer.current={item:t,x:e.clientX,y:e.clientY,started:false}
  }
@@ -92,7 +94,8 @@ function Board({items,create,kind}:{items:Item[],create:(s:Stage)=>void,kind:Kin
   const list=items.filter(t=>t.status===s)
   return <section key={s} data-lane={s} className={over===s?'dragging':''}>
    <div className="row"><Status value={s}/><span className="muted small">{list.length}</span><button aria-label={'Ajouter dans '+stageName[s]} className="icon end" onClick={()=>create(s)}><Plus size={19}/></button></div>
-   {list.map(t=><div key={t.id} className={'boardcard'+(t.id===drag?.id?' moving':'')} onPointerDown={e=>start(e,t)} onDragStart={e=>e.preventDefault()}>
+   {list.map(t=><div key={t.id} className={'boardcard'+(t.id===drag?.id?' moving':'')} data-project-id={manual?t.id:undefined} onPointerDown={e=>start(e,t)} onDragStart={e=>e.preventDefault()}>
+    {manual&&<ProjectGrip item={t}/>}
     <button className="btitle" onClick={()=>open(t)}>{t.kind==='project'&&<img src={'/art/'+t.cover+'.svg'} alt=""/>}{t.title}</button>
     {t.kind==='task'&&<><SubtaskCount rows={t.subtasks}/><ProjectLink p={projects.find(p=>p.id===t.project)}/></>}
     <div className="row between"><PriorityTag value={t.priority}/><Team ids={t.people} size={25}/></div>
@@ -103,11 +106,11 @@ function Board({items,create,kind}:{items:Item[],create:(s:Stage)=>void,kind:Kin
  })}</div>
 }
 const sorts=[['created','Plus récents'],['person','Collaborateur'],['type','Type de projet'],['due','Date limite'],['start','Date de début'],['eventDate','Date de prestation'],['priority','Priorité'],['title','Ordre alphabétique'],['updated','Dernières modifications']]
-function Controls({section,filter,onFilter,order,onOrder,period,setPeriod,total}:{total:number,period:Period,setPeriod:(p:Period)=>void,section:Section,filter:Filter,onFilter:(v:Filter)=>void,order:string,onOrder:(s:string)=>void}){
+function Controls({section,filter,onFilter,order,onOrder,period,setPeriod,total,projects}:{projects:boolean,total:number,period:Period,setPeriod:(p:Period)=>void,section:Section,filter:Filter,onFilter:(v:Filter)=>void,order:string,onOrder:(s:string)=>void}){
  return <div className="row controls">
   {section!=='calendar'&&<PeriodButton period={period} set={setPeriod}/>}
   <FilterButton scope={section==='tasks'||section==='mine'||section==='member'||section==='calendar'?section:'projects'} filter={filter} onFilter={onFilter} total={total}/>
-  {section!=='calendar'&&<Pop label="Trier" active={order!=='created'} button={<><ArrowDownUp size={17}/><span>Trier</span></>}>{close=><>{sorts.map(([k,t])=><button key={k} className={order===k?'blue':''} onClick={()=>{onOrder(k);close()}}>{t}{order===k&&<Check className="end"/>}</button>)}</>}</Pop>}
+  {section!=='calendar'&&<Pop label="Trier" active={order!==(projects?'manual':'created')} button={<><ArrowDownUp size={17}/><span>Trier</span></>}>{close=><>{(projects?[['manual','Ordre manuel'],...sorts]:sorts).map(([k,t])=><button key={k} className={order===k?'blue':''} onClick={()=>{onOrder(k);close()}}>{t}{order===k&&<Check className="end"/>}</button>)}</>}</Pop>}
  </div>
 }
 export const sections={personal:'Mon espace',projects:'Projets',mine:'Mes tâches',tasks:'Toutes les tâches',files:'Fichiers',calendar:'Calendrier',member:'Équipe',stats:'Statistiques'}
@@ -119,12 +122,16 @@ export function Views({section,member}:{section:Section,member:string}){
  const [period,setPeriod]=useState<Period>(allTime)
  const names=new Map(data.members.map(m=>[m.id,m.name]))
  const projectMap=new Map(projects.map(p=>[p.id,p]))
- const [filter,setFilter]=useState(empty),[sort,setSort]=useState('created')
+ const [filter,setFilter]=useState(empty)
+ const taskSorting=useState('created')
+ const projectSorting=useState('manual')
  const [caltype,setCaltype]=useState('all')
  const [showDone,setShowDone]=useState<boolean|null>(null)
  const updateFilter=(f:Filter)=>{setFilter(f);setShowDone(null)}
  const [teamSection,setTeamSection]=useState<Kind>('task')
  const kind:Kind=p?'project':team?teamSection:'task'
+ const [sort,setSort]=kind==='project'?projectSorting:taskSorting
+ const ranks=new Map(sort==='manual'?data.projectOrder?.map((id,i)=>[id,i]):[])
  const accept=matcher(filter,day,projectMap)
  const filtered=(cal?data.items:kind==='project'?projects:tasks).filter(t=>{
   if(!fits(t,period,projectMap))return false
@@ -134,6 +141,7 @@ export function Views({section,member}:{section:Section,member:string}){
   return accept(t)
  }).sort((a,b)=>{
   switch(sort){
+   case 'manual':return (ranks.get(a.id)??-1)-(ranks.get(b.id)??-1)
    case 'person':return byName(a.people,names).localeCompare(byName(b.people,names),'fr')||(a.due||'z').localeCompare(b.due||'z')
    case 'type':return (categoryOf(a,projectMap)||'\uffff').localeCompare(categoryOf(b,projectMap)||'\uffff','fr')
    case 'eventDate':case 'start':return (itemDate(a,sort,projectMap)||'z').localeCompare(itemDate(b,sort,projectMap)||'z')
@@ -152,6 +160,13 @@ export function Views({section,member}:{section:Section,member:string}){
  const showChips=hasFilters&&(!directStatuses||period.mode!=='all'||countOptions(filter)>filter.status.length)
  const cat=single(filter.category),who=single(filter.person),pr=single(filter.project)
  const create=(stage?:Stage)=>add(kind,{category:kind==='project'&&cat!=='-'?cat:'',people:mine?[user.id]:team?[member]:who&&who!=='none'?[who]:[],project:kind==='task'&&pr&&pr!=='none'?pr:null,status:stage||startingStatus(filter)})
+ const manual=sort==='manual'
+ function projectView(rows:Item[]){
+  const grips=manual&&rows.length>1
+  if(mode==='board')return <Board kind="project" items={rows} create={create} manual={manual}/>
+  if(mode==='list')return <ListView items={rows} manual={grips}/>
+  return <div className="gallery">{rows.map(t=><ProjectCard key={t.id} item={t} manual={grips}/>)}</div>
+ }
  if(section==='personal')return <MySpace calendar={Calendar}/>
  if(section==='files')return <Files/>
  if(section==='stats')return <Stats/>
@@ -167,7 +182,7 @@ export function Views({section,member}:{section:Section,member:string}){
  <button className={mode==='board'?'selected':''} onClick={()=>setMode('board')}><Columns3 size={17}/>Tableau</button>
  {section==='tasks'&&<button className={mode==='groups'?'selected':''} onClick={()=>setMode('groups')}><UsersRound size={17}/>Par collaborateur</button>}
  </>}
- </div><Controls period={period} setPeriod={setPeriod} section={section} filter={filter} onFilter={updateFilter} total={filtered.length} order={sort} onOrder={setSort}/></div>
+ </div><Controls projects={kind==='project'} period={period} setPeriod={setPeriod} section={section} filter={filter} onFilter={updateFilter} total={filtered.length} order={sort} onOrder={setSort}/></div>
  {directStatuses&&<StatusBar filter={filter} onFilter={updateFilter} clear={hasFilters&&!showChips?reset:undefined}/>}
  {showChips&&<div className="activefilters row">
   {period.mode!=='all'&&<button className="chip" onClick={()=>setPeriod(allTime)}>{periodTitle(period)} · {basisNames[period.basis]} <X size={14}/></button>}
@@ -180,8 +195,12 @@ export function Views({section,member}:{section:Section,member:string}){
    <button key={key} aria-pressed={filter[field].includes(key)} className={filter[field].includes(key)?'chosen':''} onClick={()=>updateFilter(toggleOption(filter,field,key))}>{label}</button>)}
  </div>}
 
- {mode==='board'?<Board kind={kind} items={filtered} create={create}/>:!filtered.length?<Blank title={hasFilters?'Aucun résultat':kind==='project'?'Aucun projet':'Aucune tâche'} button={hasFilters?'Tout afficher':kind==='project'?'Créer un projet':'Ajouter une tâche'} onClick={hasFilters?reset:()=>create()}/>:
- kind==='project'?mode==='gallery'?<div className="gallery">{filtered.map(t=><ProjectCard key={t.id} item={t}/>)}</div>:<ListView items={filtered}/>:
+ {kind==='project'&&!manual&&filtered.length>1&&<div className="manual-sort-hint">
+  <button className="textlink" onClick={()=>setSort('manual')}>Revenir à l’ordre manuel</button> pour déplacer les projets
+ </div>}
+ {mode!=='board'&&!filtered.length?<Blank title={hasFilters?'Aucun résultat':kind==='project'?'Aucun projet':'Aucune tâche'} button={hasFilters?'Tout afficher':kind==='project'?'Créer un projet':'Ajouter une tâche'} onClick={hasFilters?reset:()=>create()}/>:
+ kind==='project'?(manual?<ProjectLayout key={mode} items={filtered} mode={mode}>{projectView}</ProjectLayout>:projectView(filtered)):
+ mode==='board'?<Board kind={kind} items={filtered} create={create}/>:
  mode==='groups'?<TaskGroups items={filtered} person={filter.person}/>:<div className="tasklist">
  {tasksOpen.map(t=><TaskRow key={t.id} task={t}/>)}
  {!!done.length&&<><button className="completedtoggle" aria-expanded={expanded} onClick={()=>setShowDone(!expanded)}>{expanded?<ChevronDown size={17}/>:<ChevronRight size={17}/>}Terminées ({done.length})</button>{expanded&&done.map(t=><TaskRow key={t.id} task={t}/>)}</>}

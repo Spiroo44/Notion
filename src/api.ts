@@ -3,6 +3,7 @@ import {markRemoval} from './parts.mjs'
 import {env,workspace} from './storage.mjs'
 import {z} from 'zod'
 import {examples} from './examples'
+import {reorder} from '../client/project-order'
 import {type Item,type Member, type Workspace,type Personal, stages,priorities,seats,maxFile,covers,sampleTypes,maxSubtasks} from '../client/model'
 
 const names=['Camille Martin','Lucas Bernard','Léa Dubois','Hugo Morel']
@@ -42,6 +43,8 @@ async function personalScope(id:string){
 const displayName = z.string().trim().min(1).max(50)
 const personId = z.enum(seats)
 const actions=z.discriminatedUnion('action',[
+ z.object({action:z.literal('move-project'),scope:z.string(),id:key,version:z.number().int().positive(),
+  visible:z.array(key).min(1),index:z.number().int().nonnegative(),lane:z.enum(stages).optional()}),
  z.object({action:z.literal('notion-import'),scope:z.string(),items:z.array(record.extend({
   id:z.string().regex(/^nt-[0-9a-f]{32}$/),version:z.literal(0)
  })).min(1).max(75)}),
@@ -69,13 +72,18 @@ async function resolve(account:Account){
  const mine=all.find(p=>p.account===account.id&&p.email===account.email)
  return {mine,all}
 }
+// New and imported projects start above the saved order, most recent first.
+const orderedProjects=()=>sql(`SELECT i.id,i.status,i.version,p.position FROM items i
+ LEFT JOIN project_positions p ON p.project=i.id WHERE i.kind='project'
+ ORDER BY p.position IS NOT NULL,p.position,i.created DESC,i.id`)
 async function snapshot(me:string,scope:string,saved?:string){
- const [users,records,files,messages,privateRows]=await db().batch([
+ const [users,records,files,messages,privateRows,order]=await db().batch([
   sql('SELECT * FROM members ORDER BY id'),
   sql('SELECT i.*,s.entries AS steps FROM items i LEFT JOIN task_subtasks s ON s.task=i.id ORDER BY i.created DESC,i.id'),
   sql('SELECT * FROM uploads ORDER BY created DESC'),
   sql('SELECT * FROM messages ORDER BY created ASC'),
-  sql('SELECT id,kind,title,body,due,priority,done,links,version,created,updated,completedAt FROM personal WHERE owner=? ORDER BY updated DESC,id',scope)
+  sql('SELECT id,kind,title,body,due,priority,done,links,version,created,updated,completedAt FROM personal WHERE owner=? ORDER BY updated DESC,id',scope),
+  orderedProjects()
  ])
  const members:Member[]=(users.results as unknown as Slot[]).map(u=>({id:u.id,name:u.name,version:u.version,linked:!!u.account,
   email:me==='m1'||u.id===me?u.email:null}))
@@ -83,7 +91,7 @@ async function snapshot(me:string,scope:string,saved?:string){
  const personal=(privateRows.results as Record<string,unknown>[]).map(({completedAt,...r})=>({...r,done:!!r.done,
   deleteAt:r.kind==='todo'&&r.done?deleteAt(completedAt):null,
   links:(JSON.parse(String(r.links)) as string[]).filter(id=>visible.has(id))})) as Personal[]
- const data:Workspace={me,members,scope,personal,
+ const data:Workspace={me,members,scope,personal,projectOrder:order.results.map(r=>String(r.id)),
   items:(records.results as Record<string,unknown>[]).map(({completedAt,steps,...r})=>({...r,
    ...(steps?{subtasks:JSON.parse(String(steps))}:{}),
    deleteAt:r.kind==='task'&&r.status==='done'?deleteAt(completedAt):null,
@@ -114,12 +122,35 @@ async function perform(req:Request,account:Account){
  if('scope' in a&&a.scope!==scope)fail('Le compte connecté a changé. Rechargez la page.',409)
  let saved:string|undefined
  switch(a.action){
+  case 'move-project': {
+   const rows=(await orderedProjects().all()).results as {id:string,status:string,version:number,position:number|null}[]
+   const projects=new Map(rows.map(p=>[p.id,p]))
+   const item=projects.get(a.id)
+   const ids=reorder(rows.map(p=>p.id),a)
+   if(!ids||!item||item.version!==a.version||
+      (a.lane&&a.visible.some(id=>id!==a.id&&projects.get(id)?.status!==a.lane))){
+    return fail('Les projets ont changé. Vérifiez le nouvel ordre et réessayez.',409)
+   }
+   const writes:ReturnType<typeof sql>[]=[]
+   if(a.lane&&a.lane!==item.status){
+    writes.push(sql("UPDATE items SET status=?,updated=?,sample=0,version=version+1 WHERE id=? AND kind='project' AND version=?",
+     a.lane,Date.now(),a.id,a.version))
+   }
+   if(ids.some((id,i)=>rows[i].id!==id)){
+    ids.forEach((id,i)=>{
+     if(projects.get(id)!.position!==i)writes.push(sql('INSERT INTO project_positions(project,position) VALUES(?,?) ON CONFLICT(project) DO UPDATE SET position=excluded.position',id,i))
+    })
+   }
+   if(writes.length)await db().batch(writes)
+   saved=item.id
+   break
+  }
   case 'notion-import': {
    if(!admin)return fail('Import réservé au responsable.',403)
    workspace().importing=true
    const known=new Map((await sql('SELECT id,kind FROM items').all()).results.map(r=>[String(r.id),String(r.kind)] as const))
    const stamp=Date.now(), added:string[]=[], skipped:string[]=[]
-   const writes=[]
+   const writes:ReturnType<typeof sql>[]=[]
    // Validate every link before applying the batch. The current snapshot is
    // isolated and conditionally committed by inWorkspace, including on retries.
    for(const r of a.items){
